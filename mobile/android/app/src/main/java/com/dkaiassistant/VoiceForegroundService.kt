@@ -22,7 +22,7 @@ class VoiceForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("DK AI Assistant")
+            .setContentTitle("Ultron")
             .setContentText("Background voice mode is active")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)

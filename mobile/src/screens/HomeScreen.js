@@ -111,7 +111,7 @@ export default function HomeScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>DK AI Assistant</Text>
+      <Text style={styles.title}>Ultron</Text>
       <Text style={styles.subtitle}>Your voice. Your commands. Your assistant.</Text>
 
       <VoiceOrb listening={listening} processing={processing} onPress={toggleListening} />
