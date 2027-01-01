@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "actions": {
+    "SEND_SMS": {
+      "required": ["contact_name", "message"],
+      "requiresConfirmation": true,
+      "executor": "native"
+    },
+    "SEND_WHATSAPP": {
+      "required": ["contact_name", "message"],
+      "requiresConfirmation": true,
+      "executor": "backend"
+    },
+    "READ_EMAILS": {
+      "required": [],
+      "optional": ["limit", "query"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    },
+    "SEND_EMAIL": {
+      "required": ["recipient", "subject", "body"],
+      "requiresConfirmation": true,
+      "executor": "backend"
+    },
+    "REPLY_EMAIL": {
+      "required": ["email_id", "body"],
+      "requiresConfirmation": true,
+      "executor": "backend"
+    },
+    "MAKE_CALL": {
+      "required": ["contact_name"],
+      "requiresConfirmation": true,
+      "executor": "native"
+    },
+    "SET_ALARM": {
+      "required": ["time"],
+      "optional": ["label"],
+      "requiresConfirmation": false,
+      "executor": "native"
+    },
+    "CREATE_REMINDER": {
+      "required": ["title", "due_at"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    },
+    "CREATE_EVENT": {
+      "required": ["title", "start_time"],
+      "optional": ["end_time", "attendees", "description"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    },
+    "GET_WEATHER": {
+      "required": [],
+      "optional": ["city", "latitude", "longitude"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    },
+    "GET_NEWS": {
+      "required": [],
+      "optional": ["topic", "country"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    },
+    "GET_BATTERY": {
+      "required": [],
+      "requiresConfirmation": false,
+      "executor": "native"
+    },
+    "READ_NOTIFICATIONS": {
+      "required": [],
+      "optional": ["app_filter", "limit"],
+      "requiresConfirmation": false,
+      "executor": "native"
+    },
+    "DAILY_SUMMARY": {
+      "required": [],
+      "optional": ["date"],
+      "requiresConfirmation": false,
+      "executor": "backend"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+# Secrets & environment files
+.env
+*.env
+!.env.example
+backend/.env
+
+# Dependencies
+node_modules/
+mobile/node_modules/
+backend/node_modules/
+
+# Android / Gradle build outputs
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/app/debug.keystore
+*.apk
+*.aab
+*.hprof
+local.properties
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
