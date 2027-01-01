@@ -2,6 +2,15 @@
 
 Voice-first React Native (Android) + Node.js/Express personal AI assistant with custom 10-second voice cloning support.
 
+## Download Android APK (Direct 1-Click)
+
+[![Download APK](https://img.shields.io/badge/Download-Android%20APK-brightgreen?style=for-the-badge&logo=android)](https://github.com/dineshCoder033/ultron/releases/latest/download/app-release.apk)
+
+- **Direct APK Link (no ZIP):** https://github.com/dineshCoder033/ultron/releases/latest/download/app-release.apk
+- **All Builds (GitHub Actions):** https://github.com/dineshCoder033/ultron/actions
+
+> Note: Install pannum podhu first time *"Install unknown apps"* permission ketta **Allow** kudunga.
+
 ## Structure
 
 - `mobile/` — React Native CLI JavaScript app + Kotlin native Android modules
