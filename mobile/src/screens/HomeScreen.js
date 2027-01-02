@@ -87,8 +87,10 @@ export default function HomeScreen() {
       const allowed = await ensureMicPermission();
       if (!allowed) return;
       try {
-        await speakText('At your service.');
+        await speakText('At your service. What do you need?');
+        await new Promise((r) => setTimeout(r, 300));
         setListening(true);
+        setStatusMessage('Listening for your command...');
         await startListening('en-IN');
       } catch (err) {
         setListening(false);

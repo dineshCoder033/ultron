@@ -98,12 +98,35 @@ export async function speakText(text, language = CONFIG.DEFAULT_LOCALE) {
     }
   }
 
-  try {
-    Tts.setDefaultLanguage(language).catch(() => {});
-    Tts.setDefaultRate(voiceRate, true).catch(() => {});
-    Tts.setDefaultPitch(voicePitch).catch(() => {});
-    Tts.speak(text);
-  } finally {
-    isSpeakingNow = false;
-  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let finishSub = null;
+    let cancelSub = null;
+    let errorSub = null;
+    let timeoutId = null;
+
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      isSpeakingNow = false;
+      if (timeoutId) clearTimeout(timeoutId);
+      finishSub?.remove?.();
+      cancelSub?.remove?.();
+      errorSub?.remove?.();
+      resolve();
+    };
+
+    try {
+      finishSub = Tts.addEventListener('tts-finish', cleanup);
+      cancelSub = Tts.addEventListener('tts-cancel', cleanup);
+      errorSub = Tts.addEventListener('tts-error', cleanup);
+      timeoutId = setTimeout(cleanup, 6000);
+      Tts.setDefaultLanguage(language).catch(() => {});
+      Tts.setDefaultRate(voiceRate, true).catch(() => {});
+      Tts.setDefaultPitch(voicePitch).catch(() => {});
+      Tts.speak(text);
+    } catch (_err) {
+      cleanup();
+    }
+  });
 }

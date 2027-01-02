@@ -9,7 +9,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactApplication
@@ -148,6 +150,18 @@ class VoiceForegroundService : Service(), RecognitionListener {
     }
 
     private fun triggerWakeAction(phrase: String) {
+        // Temporarily pause Vosk mic capture so Android SpeechRecognizer can grab the mic cleanly
+        try {
+            speechService?.setPause(true)
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    speechService?.setPause(false)
+                } catch (_err: Exception) {
+                }
+            }, 8000L)
+        } catch (_err: Exception) {
+        }
+
         try {
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

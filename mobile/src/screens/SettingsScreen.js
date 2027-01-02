@@ -95,6 +95,20 @@ export default function SettingsScreen() {
   };
 
   const toggleBackground = async (val) => {
+    if (val && Platform.OS === 'android') {
+      const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
+        title: 'Microphone Permission',
+        message: 'Required for offline "Hey Ultron" wake-word detection.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Deny',
+      });
+      const granted = res === PermissionsAndroid.RESULTS.GRANTED;
+      setPermStatus((prev) => ({ ...prev, mic: granted ? 'granted' : 'denied' }));
+      if (!granted) {
+        setBackgroundMode(false);
+        return;
+      }
+    }
     setBackgroundMode(val);
     if (val) await startBackgroundVoiceService();
     else await stopBackgroundVoiceService();
@@ -111,7 +125,7 @@ export default function SettingsScreen() {
           style={styles.input}
           value={serverUrl}
           onChangeText={setServerUrl}
-          placeholder="http://10.169.206.182:4000/api/v1"
+          placeholder="https://ultron-ai-backend-alxt.onrender.com/api/v1"
           placeholderTextColor={THEME.muted}
           autoCapitalize="none"
           autoCorrect={false}

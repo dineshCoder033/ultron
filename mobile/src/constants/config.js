@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const API_URL_STORAGE_KEY = '@ultron_api_base_url';
-const DEFAULT_API_BASE_URL = 'http://10.169.206.182:4000/api/v1';
+const DEFAULT_API_BASE_URL = 'https://ultron-ai-backend-alxt.onrender.com/api/v1';
 
 let cachedApiBaseUrl = DEFAULT_API_BASE_URL;
 
