@@ -13,6 +13,11 @@ const {
 } = require('../../utils/store');
 
 const UPLOAD_DIR = path.resolve(__dirname, '../../../assets/voice-samples/uploads');
+const BUNDLED_VOICE_CANDIDATES = [
+  path.resolve(__dirname, '../../../assets/voice-samples/ultron-voice.mp3'),
+  path.resolve(__dirname, '../../../assets/voice-samples/ultron-voice.wav'),
+  path.resolve(__dirname, '../../../assets/voice-samples/Ultron Audio.mp4'),
+];
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
@@ -150,6 +155,54 @@ async function synthesizeSpeech({ userId, text, profileId, language = 'en-IN' })
   };
 }
 
+async function ensureBundledUltronVoice(userId = 'user_001') {
+  const existing = await getActiveVoiceProfile(userId);
+  if (existing && existing.provider === env.voiceCloneProvider) {
+    return existing;
+  }
+
+  const filePath = BUNDLED_VOICE_CANDIDATES.find((p) => fs.existsSync(p));
+  if (!filePath) {
+    logger.warn('No bundled Ultron voice file found in backend/assets/voice-samples/');
+    return null;
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const mimeType = ext === '.wav' ? 'audio/wav' : ext === '.mp4' ? 'video/mp4' : 'audio/mpeg';
+  const profileId = 'voice_ultron_default';
+  let providerVoiceId = `local_${profileId}`;
+
+  if (env.voiceCloneProvider === 'elevenlabs') {
+    if (!env.elevenLabsApiKey) {
+      logger.warn('ELEVENLABS_API_KEY missing; skipping bundled Ultron voice registration');
+      return null;
+    }
+    providerVoiceId = await registerWithElevenLabs({
+      name: 'Ultron Core Voice',
+      filePath,
+      mimeType,
+    });
+    logger.info({ providerVoiceId, filePath }, 'Registered bundled Ultron voice with ElevenLabs');
+  } else if (env.voiceCloneProvider === 'xtts_local') {
+    providerVoiceId = profileId;
+    logger.info({ filePath }, 'Registered bundled Ultron voice for local XTTS');
+  } else {
+    logger.info({ filePath }, 'Bundled Ultron voice detected (mock mode; using Android TTS fallback)');
+  }
+
+  return saveVoiceProfile({
+    profileId,
+    userId,
+    name: 'Ultron Core Voice',
+    provider: env.voiceCloneProvider,
+    providerVoiceId,
+    sampleFilePath: filePath,
+    mimeType,
+    consentConfirmed: true,
+    isActive: true,
+  });
+}
+
 module.exports = {
   UPLOAD_DIR,
   uploadCustomVoice,
@@ -157,4 +210,5 @@ module.exports = {
   listVoiceProfiles,
   deleteVoiceProfile,
   getActiveVoiceProfile,
+  ensureBundledUltronVoice,
 };

@@ -1,113 +1,179 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { THEME } from '../constants/theme';
 
+const BAR_BASE = [0.38, 0.72, 1.0, 0.65, 0.42];
+
 export default function VoiceOrb({ listening, processing, onPress }) {
-  const pulse = useRef(new Animated.Value(1)).current;
-  const outerPulse = useRef(new Animated.Value(1)).current;
+  const glowScale = useRef(new Animated.Value(1)).current;
+  const glowOpacity = useRef(new Animated.Value(0.35)).current;
+  const bars = useRef(BAR_BASE.map((v) => new Animated.Value(v))).current;
 
   useEffect(() => {
-    if (listening || processing) {
-      const innerLoop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulse, { toValue: 1.12, duration: listening ? 500 : 750, useNativeDriver: true }),
-          Animated.timing(pulse, { toValue: 1.0, duration: listening ? 500 : 750, useNativeDriver: true }),
-        ])
-      );
-      const outerLoop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(outerPulse, { toValue: 1.24, duration: listening ? 700 : 1000, useNativeDriver: true }),
-          Animated.timing(outerPulse, { toValue: 1.0, duration: listening ? 700 : 1000, useNativeDriver: true }),
-        ])
-      );
-      innerLoop.start();
-      outerLoop.start();
-      return () => {
-        innerLoop.stop();
-        outerLoop.stop();
-      };
-    }
-    pulse.setValue(1);
-    outerPulse.setValue(1);
-    return undefined;
-  }, [listening, processing, pulse, outerPulse]);
+    const active = listening || processing;
 
-  const coreColor = listening ? THEME.primaryGlow : processing ? THEME.primaryDark : THEME.primary;
-  const label = listening ? 'LISTENING...' : processing ? 'ANALYSING...' : 'TAP TO SPEAK';
-  const subLabel = listening ? 'Tap to stop' : processing ? 'Ultron Brain active' : 'Voice Core Ready';
+    const haloAnim = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(glowScale, {
+            toValue: active ? 1.18 : 1.06,
+            duration: active ? 650 : 1800,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(glowScale, {
+            toValue: 1,
+            duration: active ? 650 : 1800,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(glowOpacity, {
+            toValue: active ? 0.8 : 0.35,
+            duration: active ? 650 : 1800,
+            useNativeDriver: true,
+          }),
+          Animated.timing(glowOpacity, {
+            toValue: active ? 0.3 : 0.16,
+            duration: active ? 650 : 1800,
+            useNativeDriver: true,
+          }),
+        ]),
+      ])
+    );
+    haloAnim.start();
+
+    const barLoops = bars.map((bar, i) => {
+      const anim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(bar, {
+            toValue: active ? (i % 2 === 0 ? 1.0 : 0.35) : BAR_BASE[i],
+            duration: active ? 240 + i * 75 : 900,
+            useNativeDriver: true,
+          }),
+          Animated.timing(bar, {
+            toValue: active ? (i % 2 === 0 ? 0.28 : 0.95) : BAR_BASE[i] * 0.72,
+            duration: active ? 240 + i * 75 : 900,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      anim.start();
+      return anim;
+    });
+
+    return () => {
+      haloAnim.stop();
+      barLoops.forEach((l) => l.stop());
+    };
+  }, [listening, processing, glowScale, glowOpacity, bars]);
+
+  const accent = listening ? THEME.primaryGlow : processing ? '#FF6B6B' : THEME.primary;
+  const stateLabel = listening ? 'LISTENING' : processing ? 'THINKING' : 'STANDBY';
 
   return (
-    <View style={styles.container}>
-      <View style={styles.coreStage}>
+    <View style={styles.wrap}>
+      <TouchableOpacity activeOpacity={0.88} onPress={onPress} style={styles.touchArea}>
         <Animated.View
           style={[
-            styles.outerRing,
-            { borderColor: listening ? THEME.primaryGlow : 'rgba(239,68,68,0.35)', transform: [{ scale: outerPulse }] },
+            styles.halo,
+            {
+              borderColor: accent,
+              opacity: glowOpacity,
+              transform: [{ scale: glowScale }],
+            },
           ]}
         />
-        <Animated.View style={[styles.midRing, { borderColor: coreColor, transform: [{ scale: pulse }] }]}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={[styles.orb, { backgroundColor: '#1A0709', borderColor: coreColor }]}
-            onPress={onPress}
-          >
-            <View style={[styles.innerCore, { backgroundColor: coreColor }]}>
-              <Text style={styles.icon}>{listening ? '■' : '◉'}</Text>
-            </View>
-          </TouchableOpacity>
-        </Animated.View>
+        <View style={[styles.core, { borderColor: accent }]}>
+          <View style={styles.waveform}>
+            {bars.map((val, idx) => (
+              <Animated.View
+                key={idx}
+                style={[
+                  styles.bar,
+                  {
+                    backgroundColor: accent,
+                    transform: [{ scaleY: val }],
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.pill}>
+        <View style={[styles.dot, { backgroundColor: listening || processing ? THEME.primaryGlow : THEME.muted }]} />
+        <Text style={styles.pillText}>{stateLabel}</Text>
       </View>
-      <Text style={[styles.label, { color: listening ? THEME.primaryGlow : THEME.text }]}>{label}</Text>
-      <Text style={styles.subLabel}>{subLabel}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', marginVertical: 20 },
-  coreStage: {
-    width: 210,
-    height: 210,
+  wrap: { alignItems: 'center', marginTop: 14, marginBottom: 16 },
+  touchArea: {
+    width: 196,
+    height: 196,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  outerRing: {
+  halo: {
     position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
+    width: 192,
+    height: 192,
+    borderRadius: 96,
     borderWidth: 1.5,
+    backgroundColor: 'rgba(255,30,45,0.06)',
   },
-  midRing: {
-    width: 168,
-    height: 168,
-    borderRadius: 84,
+  core: {
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+    backgroundColor: '#0C0607',
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(239,68,68,0.06)',
-  },
-  orb: {
-    width: 136,
-    height: 136,
-    borderRadius: 68,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 16,
-    shadowColor: THEME.primaryGlow,
+    elevation: 18,
+    shadowColor: THEME.primary,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.75,
-    shadowRadius: 20,
+    shadowOpacity: 0.7,
+    shadowRadius: 22,
   },
-  innerCore: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
+  waveform: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    height: 54,
+    gap: 8,
   },
-  icon: { fontSize: 30, color: '#FFFFFF', fontWeight: '700' },
-  label: { fontSize: 15, fontWeight: '800', letterSpacing: 2, marginTop: 12 },
-  subLabel: { color: THEME.muted, fontSize: 12, marginTop: 4 },
+  bar: {
+    width: 6,
+    height: 46,
+    borderRadius: 3,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 16,
+    backgroundColor: THEME.card,
+    borderColor: THEME.cardBorder,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  pillText: {
+    color: THEME.text,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 2.2,
+  },
 });

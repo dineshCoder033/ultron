@@ -41,6 +41,21 @@ jobs:
         working-directory: mobile
         run: npm install --legacy-peer-deps
 
+      - name: Download Vosk offline Indian-English wake-word model
+        run: |
+          MODEL_DIR="mobile/android/app/src/main/assets/vosk-model-en-in"
+          if [ ! -d "$MODEL_DIR" ]; then
+            mkdir -p mobile/android/app/src/main/assets /tmp/vosk
+            curl -L --fail "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip" -o /tmp/vosk/model.zip
+            unzip -q /tmp/vosk/model.zip -d /tmp/vosk
+            mv /tmp/vosk/vosk-model-small-en-in-0.4 "$MODEL_DIR"
+            if [ ! -f "$MODEL_DIR/uuid" ]; then
+              echo "vosk-model-small-en-in-0.4" > "$MODEL_DIR/uuid"
+            fi
+            rm -rf /tmp/vosk
+            echo "Vosk model bundled at $MODEL_DIR"
+          fi
+
       - name: Generate Android launcher icons from Ultron image
         run: |
           python3 -m pip install --quiet pillow
@@ -48,7 +63,12 @@ jobs:
           import os
           from PIL import Image, ImageDraw
 
-          src = "mobile/assets/ultron-icon.jpg"
+          candidates = [
+              "mobile/assets/ultron-icon.png",
+              "mobile/assets/ultron-icon.jpg",
+              "mobile/assets/ultron-icon.jpeg",
+          ]
+          src = next((p for p in candidates if os.path.exists(p)), None)
           res_root = "mobile/android/app/src/main/res"
           sizes = {
               "mipmap-mdpi": 48,
@@ -58,7 +78,7 @@ jobs:
               "mipmap-xxxhdpi": 192,
           }
 
-          if os.path.exists(src):
+          if src:
               img = Image.open(src).convert("RGBA")
               w, h = img.size
               side = min(w, h)
@@ -67,13 +87,13 @@ jobs:
               base = img.crop((left, top, left + side, top + side))
               print("Using custom icon:", src)
           else:
-              print("WARNING: mobile/assets/ultron-icon.jpg not found, generating fallback Ultron icon")
-              base = Image.new("RGBA", (512, 512), (10, 10, 14, 255))
+              print("WARNING: No custom icon found, generating fallback Ultron icon")
+              base = Image.new("RGBA", (512, 512), (5, 5, 7, 255))
               d = ImageDraw.Draw(base)
-              d.ellipse((32, 32, 480, 480), outline=(220, 38, 38, 255), width=28)
-              d.arc((128, 128, 384, 384), start=0, end=180, fill=(239, 68, 68, 255), width=36)
-              d.line((146, 120, 146, 260), fill=(239, 68, 68, 255), width=36)
-              d.line((366, 120, 366, 260), fill=(239, 68, 68, 255), width=36)
+              d.ellipse((32, 32, 480, 480), outline=(255, 30, 45, 255), width=24)
+              d.arc((128, 128, 384, 384), start=0, end=180, fill=(255, 30, 45, 255), width=32)
+              d.line((146, 120, 146, 260), fill=(255, 30, 45, 255), width=32)
+              d.line((366, 120, 366, 260), fill=(255, 30, 45, 255), width=32)
 
           for folder, px in sizes.items():
               out_dir = os.path.join(res_root, folder)

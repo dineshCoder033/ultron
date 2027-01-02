@@ -5,7 +5,7 @@ import { CONFIG, loadApiBaseUrl } from '../constants/config';
 
 Sound.setCategory('Playback');
 
-let useCustomVoice = false;
+let useCustomVoice = true;
 let activeProfileId = null;
 let voiceRate = 0.46; // Measured, confident Ultron pace
 let voicePitch = 0.85; // Slightly deeper original AI tone

@@ -6,9 +6,16 @@ const logger = require('./src/utils/logger');
 const { connectDatabase } = require('./src/config/database');
 const { startReminderJob } = require('./src/jobs/reminder.job');
 const { startDailySummaryJob } = require('./src/jobs/dailySummary.job');
+const { ensureBundledUltronVoice } = require('./src/modules/voice/voice.service');
 
 async function bootstrap() {
   await connectDatabase();
+
+  try {
+    await ensureBundledUltronVoice('user_001');
+  } catch (err) {
+    logger.warn({ err: err.message }, 'Bundled Ultron voice registration skipped; TTS fallback active');
+  }
 
   const server = http.createServer(app);
   const io = new Server(server, {

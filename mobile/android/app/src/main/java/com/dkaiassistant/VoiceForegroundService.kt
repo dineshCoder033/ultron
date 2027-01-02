@@ -1,33 +1,43 @@
 package com.dkaiassistant
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.facebook.react.ReactApplication
+import com.facebook.react.modules.core.DeviceEventManagerModule
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import org.vosk.android.StorageService
 
 /**
- * Foreground Microphone Service for Ultron background voice mode.
- *
- * Wake-word integration note:
- * This service provides the compliant Android foreground notification,
- * privacy stop action, and START_STICKY recovery lifecycle. It does NOT
- * secretly record or stream audio to the cloud.
- *
- * Plug in Picovoice Porcupine (.ppn model + AccessKey) or an offline ONNX
- * wake-word detector inside `startWakeWordEngine()` when credentials/model
- * assets are supplied.
+ * Offline Foreground Microphone Service for "Hey Ultron" wake-word detection.
+ * Powered by Vosk (Apache 2.0, 100% local on-device, zero accounts, zero cloud upload).
  */
-class VoiceForegroundService : Service() {
+class VoiceForegroundService : Service(), RecognitionListener {
     companion object {
         const val CHANNEL_ID = "ultron_voice_channel"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.dkaiassistant.ACTION_STOP_VOICE_SERVICE"
+        const val WAKE_EVENT = "UltronWakeWordDetected"
+        private const val SAMPLE_RATE = 16000.0f
+        private const val COOLDOWN_MS = 3500L
     }
+
+    private var voskModel: Model? = null
+    private var speechService: SpeechService? = null
+    private var lastTriggerTime: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -63,8 +73,8 @@ class VoiceForegroundService : Service() {
         } else null
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Ultron Voice Service")
-            .setContentText("Background mode active · Local wake-word ready (no cloud audio streaming)")
+            .setContentTitle("Ultron · Listening for \"Hey Ultron\"")
+            .setContentText("100% offline wake-word engine active (no cloud audio streaming)")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .setContentIntent(openPendingIntent)
@@ -77,12 +87,106 @@ class VoiceForegroundService : Service() {
     }
 
     private fun startWakeWordEngine() {
-        // Offline wake-word engine hook (Porcupine / openWakeWord).
-        // Intentionally does not upload microphone audio to any cloud API.
+        val micGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!micGranted || speechService != null) return
+
+        StorageService.unpack(
+            this,
+            "vosk-model-en-in",
+            "model",
+            { model ->
+                try {
+                    voskModel = model
+                    val grammar = "[\"hey ultron\", \"ultron\", \"[unk]\"]"
+                    val recognizer = Recognizer(model, SAMPLE_RATE, grammar)
+                    speechService = SpeechService(recognizer, SAMPLE_RATE).apply {
+                        startListening(this@VoiceForegroundService)
+                    }
+                } catch (_err) {
+                    // Safe guard if recognizer fails to initialize
+                }
+            },
+            { _exception ->
+                // Model unpack failed; keep service safe without crashing
+            }
+        )
     }
 
     private fun stopWakeWordEngine() {
-        // Cleanly release local wake-word audio resources when connected.
+        try {
+            speechService?.stop()
+            speechService?.shutdown()
+        } catch (_err: Exception) {
+        } finally {
+            speechService = null
+        }
+        try {
+            voskModel?.close()
+        } catch (_err: Exception) {
+        } finally {
+            voskModel = null
+        }
+    }
+
+    private fun checkWakePhrase(jsonText: String?, field: String) {
+        if (jsonText.isNullOrBlank()) return
+        val now = System.currentTimeMillis()
+        if (now - lastTriggerTime < COOLDOWN_MS) return
+
+        try {
+            val phrase = JSONObject(jsonText).optString(field, "").lowercase().trim()
+            if (phrase.contains("hey ultron") || phrase == "ultron") {
+                lastTriggerTime = now
+                triggerWakeAction(phrase)
+            }
+        } catch (_err: Exception) {
+            // Ignore malformed recognition JSON
+        }
+    }
+
+    private fun triggerWakeAction(phrase: String) {
+        try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("wake_phrase", phrase)
+            }
+            if (launchIntent != null) startActivity(launchIntent)
+        } catch (_err: Exception) {
+            // Android 12+ may restrict background starts when locked
+        }
+
+        try {
+            val app = application as? ReactApplication
+            val reactContext = app?.reactNativeHost?.reactInstanceManager?.currentReactContext
+            reactContext
+                ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                ?.emit(WAKE_EVENT, phrase)
+        } catch (_err: Exception) {
+            // React context may not be mounted yet
+        }
+    }
+
+    override fun onPartialResult(hypothesis: String?) {
+        checkWakePhrase(hypothesis, "partial")
+    }
+
+    override fun onResult(hypothesis: String?) {
+        checkWakePhrase(hypothesis, "text")
+    }
+
+    override fun onFinalResult(hypothesis: String?) {
+        checkWakePhrase(hypothesis, "text")
+    }
+
+    override fun onError(exception: Exception?) {
+        // Safe no-op; avoids crashing the foreground service on audio focus interruptions
+    }
+
+    override fun onTimeout() {
+        // Safe no-op
     }
 
     override fun onDestroy() {
@@ -96,10 +200,10 @@ class VoiceForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Ultron Background Voice Mode",
+                "Ultron Offline Wake-Word Service",
                 NotificationManager.IMPORTANCE_LOW
             )
-            channel.description = "Visible notification while Ultron background voice mode is enabled"
+            channel.description = "Visible notification while Ultron listens offline for 'Hey Ultron'"
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }

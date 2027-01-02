@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import TaskCard from '../components/TaskCard';
 import { THEME } from '../constants/theme';
 import { confirmAssistantTask, fetchTaskHistory } from '../services/apiService';
@@ -60,7 +60,11 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.bg },
-  content: { padding: 16 },
+  content: {
+    padding: 16,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 16,
+    paddingBottom: 40,
+  },
   header: { color: THEME.text, fontSize: 22, fontWeight: '800', marginBottom: 14 },
   errorBox: {
     backgroundColor: '#230C0F',

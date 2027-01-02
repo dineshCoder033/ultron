@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   PermissionsAndroid,
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Switch,
   Text,
@@ -14,12 +14,6 @@ import {
 import { CONFIG, loadApiBaseUrl, setApiBaseUrl } from '../constants/config';
 import { THEME } from '../constants/theme';
 import { fetchHealth } from '../services/apiService';
-import {
-  deleteVoiceProfile,
-  listVoiceProfiles,
-  pickVoiceSample,
-  uploadCustomVoiceSample,
-} from '../services/voiceCloneService';
 import { configureTts, speakText, stopSpeaking } from '../services/ttsService';
 import {
   openAndroidSettings,
@@ -39,11 +33,7 @@ export default function SettingsScreen() {
   const [connectionState, setConnectionState] = useState({ status: 'idle', message: '' });
   const [language, setLanguage] = useState(CONFIG.DEFAULT_LOCALE);
   const [voicePreset, setVoicePreset] = useState(VOICE_PRESETS[0]);
-  const [customVoiceEnabled, setCustomVoiceEnabled] = useState(false);
-  const [consentChecked, setConsentChecked] = useState(false);
   const [backgroundMode, setBackgroundMode] = useState(false);
-  const [profiles, setProfiles] = useState([]);
-  const [uploading, setUploading] = useState(false);
   const [permStatus, setPermStatus] = useState({ mic: 'unknown', contacts: 'unknown' });
 
   const checkPermissions = async () => {
@@ -71,31 +61,20 @@ export default function SettingsScreen() {
     }));
   };
 
-  const loadProfiles = async () => {
-    try {
-      const list = await listVoiceProfiles();
-      setProfiles(list);
-    } catch (_err) {
-      // Backend may be offline during initial setup
-    }
-  };
-
   useEffect(() => {
     loadApiBaseUrl().then((url) => setServerUrl(url));
-    loadProfiles();
     checkPermissions();
   }, []);
 
   useEffect(() => {
-    const active = profiles.find((p) => p.isActive);
     configureTts({
-      customVoiceEnabled,
-      profileId: active?.profileId || null,
+      customVoiceEnabled: true,
+      profileId: null,
       language,
       rate: voicePreset.rate,
       pitch: voicePreset.pitch,
     });
-  }, [customVoiceEnabled, profiles, language, voicePreset]);
+  }, [language, voicePreset]);
 
   const handleSaveAndTestUrl = async () => {
     setConnectionState({ status: 'testing', message: 'Testing connection...' });
@@ -107,46 +86,11 @@ export default function SettingsScreen() {
         status: 'connected',
         message: `Connected (${health.aiProvider || 'online'} · DB: ${health.dbConnected ? 'MongoDB' : 'Memory'})`,
       });
-      loadProfiles();
     } catch (err) {
       setConnectionState({
         status: 'error',
         message: err.message || 'Could not reach backend server.',
       });
-    }
-  };
-
-  const handleUploadVoice = async () => {
-    if (!consentChecked) {
-      Alert.alert('Consent Required', 'Please confirm you own or have permission to use this voice sample.');
-      return;
-    }
-    try {
-      const file = await pickVoiceSample();
-      setUploading(true);
-      const profile = await uploadCustomVoiceSample({
-        file,
-        name: file.name || 'Custom Voice',
-        consentConfirmed: true,
-      });
-      await loadProfiles();
-      setCustomVoiceEnabled(true);
-      Alert.alert('Uploaded', `Custom voice "${profile.name}" saved (${profile.provider}).`);
-    } catch (err) {
-      if (err?.code !== 'DOCUMENT_PICKER_CANCELED') {
-        Alert.alert('Upload Failed', err.message || 'Could not upload audio sample.');
-      }
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleDelete = async (profileId) => {
-    try {
-      await deleteVoiceProfile(profileId);
-      loadProfiles();
-    } catch (err) {
-      Alert.alert('Delete Failed', err.message || 'Could not delete voice profile.');
     }
   };
 
@@ -158,26 +102,23 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.header}>Ultron Settings</Text>
+      <Text style={styles.header}>System</Text>
+      <Text style={styles.sub}>Core configuration, offline wake-word & privacy.</Text>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Backend Server URL</Text>
-        <Text style={styles.desc}>
-          Use your hosted HTTPS URL or PC LAN IP (e.g. http://192.168.1.10:4000/api/v1). Saved on device — no APK
-          rebuild needed.
-        </Text>
+        <Text style={styles.sectionTitle}>Backend Server</Text>
         <TextInput
           style={styles.input}
           value={serverUrl}
           onChangeText={setServerUrl}
-          placeholder="http://192.168.1.10:4000/api/v1"
+          placeholder="http://10.169.206.182:4000/api/v1"
           placeholderTextColor={THEME.muted}
           autoCapitalize="none"
           autoCorrect={false}
         />
         <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveAndTestUrl}>
           <Text style={styles.primaryBtnText}>
-            {connectionState.status === 'testing' ? 'Testing...' : 'Save & Test Connection'}
+            {connectionState.status === 'testing' ? 'Testing...' : 'Save & Test'}
           </Text>
         </TouchableOpacity>
         {connectionState.message ? (
@@ -200,103 +141,53 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Custom 10s Voice Cloning</Text>
+        <Text style={styles.sectionTitle}>Voice Output</Text>
         <Text style={styles.desc}>
-          Upload a clear 10-second audio clip (.mp3, .wav, .m4a, .mp4). When enabled, replies stream from your
-          backend voice engine with automatic fallback to Android TTS.
+          Uses bundled backend Ultron voice automatically when online, with deep Android TTS fallback offline.
         </Text>
-
-        <View style={styles.rowBetween}>
-          <Text style={styles.label}>Use Custom Cloned Voice</Text>
-          <Switch
-            value={customVoiceEnabled}
-            onValueChange={setCustomVoiceEnabled}
-            trackColor={{ false: '#27272A', true: THEME.primaryDark }}
-            thumbColor={customVoiceEnabled ? THEME.primary : '#71717A'}
-          />
-        </View>
-
-        <View style={styles.rowBetween}>
-          <Text style={styles.label}>This is my voice / I have permission</Text>
-          <Switch
-            value={consentChecked}
-            onValueChange={setConsentChecked}
-            trackColor={{ false: '#27272A', true: THEME.primaryDark }}
-            thumbColor={consentChecked ? THEME.primary : '#71717A'}
-          />
-        </View>
-
-        <TouchableOpacity style={styles.primaryBtn} onPress={handleUploadVoice} disabled={uploading}>
-          <Text style={styles.primaryBtnText}>{uploading ? 'Uploading...' : 'Upload 10s Voice Sample'}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.secondaryBtn}
-          onPress={() => speakText('At your service. Ultron is online and ready.', language)}
-        >
-          <Text style={styles.secondaryBtnText}>Test Voice Output</Text>
-        </TouchableOpacity>
-
-        {profiles.map((p) => (
-          <View key={p.profileId} style={styles.profileRow}>
-            <View>
-              <Text style={styles.label}>{p.name}</Text>
-              <Text style={styles.meta}>Provider: {p.provider}</Text>
-            </View>
-            <TouchableOpacity onPress={() => handleDelete(p.profileId)}>
-              <Text style={{ color: THEME.danger, fontWeight: '600' }}>Delete</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Voice Language</Text>
-        <View style={styles.langRow}>
-          {CONFIG.SUPPORTED_LANGUAGES.map((l) => (
-            <TouchableOpacity
-              key={l.code}
-              style={[styles.langChip, language === l.code && styles.langChipActive]}
-              onPress={() => setLanguage(l.code)}
-            >
-              <Text style={styles.langText}>{l.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Ultron Voice Tone (Original AI TTS)</Text>
-        <Text style={styles.desc}>Deep, clear, interruptible Android TTS without copyrighted movie clips.</Text>
-        <View style={styles.langRow}>
+        <View style={styles.chipRow}>
           {VOICE_PRESETS.map((preset) => (
             <TouchableOpacity
               key={preset.id}
-              style={[styles.langChip, voicePreset.id === preset.id && styles.langChipActive]}
+              style={[styles.chip, voicePreset.id === preset.id && styles.chipActive]}
               onPress={() => setVoicePreset(preset)}
             >
-              <Text style={styles.langText}>{preset.label}</Text>
+              <Text style={styles.chipText}>{preset.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { marginTop: 10 }]}
-          onPress={() => speakText('At your service. Ultron is online and ready.', language)}
-        >
-          <Text style={styles.secondaryBtnText}>Test Voice Output</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.secondaryBtn, { borderColor: THEME.cardBorder }]} onPress={stopSpeaking}>
-          <Text style={[styles.secondaryBtnText, { color: THEME.muted }]}>Stop Speaking</Text>
-        </TouchableOpacity>
+        <View style={styles.chipRow}>
+          {CONFIG.SUPPORTED_LANGUAGES.map((l) => (
+            <TouchableOpacity
+              key={l.code}
+              style={[styles.chip, language === l.code && styles.chipActive]}
+              onPress={() => setLanguage(l.code)}
+            >
+              <Text style={styles.chipText}>{l.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <View style={styles.btnRow}>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1 }]}
+            onPress={() => speakText('At your service. Ultron is online and ready.', language)}
+          >
+            <Text style={styles.secondaryBtnText}>Test Voice</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1, borderColor: THEME.cardBorder }]}
+            onPress={stopSpeaking}
+          >
+            <Text style={[styles.secondaryBtnText, { color: THEME.muted }]}>Stop</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={styles.sectionTitle}>Background Voice Mode</Text>
-            <Text style={styles.desc}>
-              Starts Kotlin Foreground Microphone Service with Stop button notification & START_STICKY recovery.
-            </Text>
+            <Text style={styles.sectionTitle}>Offline “Hey Ultron”</Text>
+            <Text style={styles.desc}>Local Vosk wake-word service. Zero cloud audio streaming.</Text>
           </View>
           <Switch
             value={backgroundMode}
@@ -309,16 +200,12 @@ export default function SettingsScreen() {
           style={[styles.secondaryBtn, { marginTop: 10, borderColor: THEME.cardBorder }]}
           onPress={openBatteryOptimizationSettings}
         >
-          <Text style={styles.secondaryBtnText}>Battery Optimization Settings</Text>
+          <Text style={styles.secondaryBtnText}>Battery Optimization</Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Permissions & Privacy</Text>
-        <Text style={styles.desc}>
-          Ultron never secretly records audio. Manage every Android permission explicitly below.
-        </Text>
-
+        <Text style={styles.sectionTitle}>Permissions</Text>
         <View style={styles.rowBetween}>
           <Text style={styles.label}>Microphone ({permStatus.mic})</Text>
           <TouchableOpacity
@@ -327,12 +214,12 @@ export default function SettingsScreen() {
                 'mic',
                 PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
                 'Microphone Access',
-                'Used only when listening to your voice commands.'
+                'Used only for voice commands and offline wake-word detection.'
               )
             }
           >
             <Text style={{ color: THEME.primary, fontWeight: '700', fontSize: 12 }}>
-              {permStatus.mic === 'granted' ? 'Granted' : 'Request'}
+              {permStatus.mic === 'granted' ? 'Granted' : 'Allow'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -345,29 +232,30 @@ export default function SettingsScreen() {
                 'contacts',
                 PermissionsAndroid.PERMISSIONS.READ_CONTACTS,
                 'Contacts Access',
-                'Used to dial or message contacts you name.'
+                'Used when dialing or messaging contacts you name.'
               )
             }
           >
             <Text style={{ color: THEME.primary, fontWeight: '700', fontSize: 12 }}>
-              {permStatus.contacts === 'granted' ? 'Granted' : 'Request'}
+              {permStatus.contacts === 'granted' ? 'Granted' : 'Allow'}
             </Text>
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { marginTop: 8, borderColor: THEME.cardBorder }]}
-          onPress={() => openAndroidSettings('notifications')}
-        >
-          <Text style={styles.secondaryBtnText}>Notification Reader Access</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { marginTop: 8, borderColor: THEME.cardBorder }]}
-          onPress={() => openAndroidSettings('apps')}
-        >
-          <Text style={styles.secondaryBtnText}>Manage App Permissions</Text>
-        </TouchableOpacity>
+        <View style={styles.btnRow}>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1, borderColor: THEME.cardBorder }]}
+            onPress={() => openAndroidSettings('notifications')}
+          >
+            <Text style={styles.secondaryBtnText}>Notifications</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1, borderColor: THEME.cardBorder }]}
+            onPress={() => openAndroidSettings('apps')}
+          >
+            <Text style={styles.secondaryBtnText}>App Info</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
@@ -375,17 +263,22 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.bg },
-  content: { padding: 16, paddingBottom: 40 },
-  header: { color: THEME.text, fontSize: 22, fontWeight: '800', marginBottom: 14 },
+  content: {
+    padding: 16,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 16,
+    paddingBottom: 40,
+  },
+  header: { color: THEME.text, fontSize: 22, fontWeight: '800' },
+  sub: { color: THEME.muted, fontSize: 12, marginTop: 2, marginBottom: 14 },
   card: {
     backgroundColor: THEME.card,
     borderColor: THEME.cardBorder,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     padding: 14,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  sectionTitle: { color: THEME.text, fontSize: 15, fontWeight: '700', marginBottom: 6 },
+  sectionTitle: { color: THEME.text, fontSize: 14, fontWeight: '700', marginBottom: 6 },
   desc: { color: THEME.muted, fontSize: 12, marginBottom: 10 },
   input: {
     backgroundColor: THEME.bg,
@@ -399,42 +292,32 @@ const styles = StyleSheet.create({
   },
   connStatus: { fontSize: 12, marginTop: 8, fontWeight: '600' },
   label: { color: THEME.text, fontSize: 13 },
-  meta: { color: THEME.muted, fontSize: 11 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 6 },
   primaryBtn: {
     backgroundColor: THEME.primary,
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 11,
     alignItems: 'center',
     marginTop: 10,
   },
-  primaryBtnText: { color: THEME.onPrimary, fontWeight: '700' },
+  primaryBtnText: { color: THEME.onPrimary, fontWeight: '800', fontSize: 12, letterSpacing: 0.6 },
+  btnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   secondaryBtn: {
     borderColor: THEME.primary,
     borderWidth: 1,
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
-    marginTop: 8,
   },
-  secondaryBtnText: { color: THEME.text, fontWeight: '600' },
-  profileRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: THEME.cardBorder,
-  },
-  langRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-  langChip: {
+  secondaryBtnText: { color: THEME.text, fontWeight: '600', fontSize: 12 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  chip: {
     borderColor: THEME.cardBorder,
     borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
-  langChipActive: { borderColor: THEME.primary, backgroundColor: '#2A1014' },
-  langText: { color: THEME.text, fontSize: 12 },
+  chipActive: { borderColor: THEME.primary, backgroundColor: '#230C0F' },
+  chipText: { color: THEME.text, fontSize: 11, fontWeight: '600' },
 });

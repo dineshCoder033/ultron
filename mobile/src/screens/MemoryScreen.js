@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Platform,
   RefreshControl,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -170,7 +172,11 @@ export default function MemoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.bg },
-  content: { padding: 16, paddingBottom: 40 },
+  content: {
+    padding: 16,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 16,
+    paddingBottom: 40,
+  },
   header: { color: THEME.text, fontSize: 22, fontWeight: '800' },
   sub: { color: THEME.muted, fontSize: 12, marginTop: 2, marginBottom: 14 },
   card: {

@@ -1,25 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  DeviceEventEmitter,
+  KeyboardAvoidingView,
+  PermissionsAndroid,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import VoiceOrb from '../components/VoiceOrb';
 import TaskCard from '../components/TaskCard';
 import { THEME } from '../constants/theme';
 import {
   confirmAssistantTask,
-  fetchDailySummary,
   reportNativeTaskResult,
   sendAssistantCommand,
 } from '../services/apiService';
 import { destroySpeech, setupSpeechListeners, startListening, stopListening } from '../services/speechService';
 import { executeNativeAction } from '../services/nativeBridge';
 import { speakText, stopSpeaking } from '../services/ttsService';
-
-const QUICK_COMMANDS = [
-  'What is the weather?',
-  'Check my battery',
-  'Open Chrome',
-  'Read my notifications',
-  'Give me my daily summary',
-];
 
 async function ensureMicPermission() {
   if (Platform.OS !== 'android') return true;
@@ -32,20 +35,25 @@ async function ensureMicPermission() {
   return granted === PermissionsAndroid.RESULTS.GRANTED;
 }
 
+const TOP_PAD = Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 16;
+
 export default function HomeScreen() {
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [lastTask, setLastTask] = useState(null);
-  const [statusMessage, setStatusMessage] = useState('Ultron Core online. Tap the orb to speak.');
+  const [typedInput, setTypedInput] = useState('');
+  const [statusMessage, setStatusMessage] = useState('Speak naturally or type any command.');
 
   const handleTranscript = async (transcript) => {
+    const clean = String(transcript || '').trim();
+    if (!clean) return;
     stopSpeaking();
     setListening(false);
     setProcessing(true);
-    setStatusMessage(`Heard: "${transcript}"`);
+    setStatusMessage(`“${clean}”`);
 
     try {
-      let task = await sendAssistantCommand({ transcript });
+      let task = await sendAssistantCommand({ transcript: clean });
 
       if (task.executor === 'native' && task.status === 'executing') {
         const nativeRes = await executeNativeAction(task.intent, task.parameters);
@@ -58,7 +66,6 @@ export default function HomeScreen() {
     } catch (err) {
       const msg = err.message || 'Could not reach Ultron backend.';
       setStatusMessage(msg);
-      await speakText(msg);
     } finally {
       setProcessing(false);
     }
@@ -73,24 +80,40 @@ export default function HomeScreen() {
       },
       onEnd: () => setListening(false),
     });
+
+    const wakeSub = DeviceEventEmitter.addListener('UltronWakeWordDetected', async () => {
+      stopSpeaking();
+      setStatusMessage('Hey Ultron detected.');
+      const allowed = await ensureMicPermission();
+      if (!allowed) return;
+      try {
+        await speakText('At your service.');
+        setListening(true);
+        await startListening('en-IN');
+      } catch (err) {
+        setListening(false);
+        setStatusMessage(err.message);
+      }
+    });
+
     return () => {
+      wakeSub.remove();
       stopSpeaking();
       destroySpeech().catch(() => {});
     };
   }, []);
 
   const toggleListening = async () => {
-    // Immediately interrupt any ongoing TTS speech when user taps the orb
     stopSpeaking();
     try {
       if (listening) {
         await stopListening();
         setListening(false);
-        setStatusMessage('Stopped listening.');
+        setStatusMessage('Ready.');
       } else {
         const allowed = await ensureMicPermission();
         if (!allowed) {
-          setStatusMessage('Microphone permission denied. Enable it in Android Settings.');
+          setStatusMessage('Allow Microphone in System tab.');
           return;
         }
         setListening(true);
@@ -101,6 +124,13 @@ export default function HomeScreen() {
       setListening(false);
       setStatusMessage(err.message);
     }
+  };
+
+  const submitTyped = () => {
+    const clean = typedInput.trim();
+    if (!clean || processing) return;
+    setTypedInput('');
+    handleTranscript(clean);
   };
 
   const handleConfirm = async (taskId) => {
@@ -122,83 +152,146 @@ export default function HomeScreen() {
     }
   };
 
-  const runDailyBriefing = async () => {
-    stopSpeaking();
-    setProcessing(true);
-    try {
-      const data = await fetchDailySummary();
-      setStatusMessage(data.voiceMessage);
-      await speakText(data.voiceMessage);
-    } catch (err) {
-      setStatusMessage(err.message);
-    } finally {
-      setProcessing(false);
-    }
-  };
-
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>ULTRON</Text>
-      <Text style={styles.subtitle}>Autonomous Personal Intelligence</Text>
-
-      <VoiceOrb listening={listening} processing={processing} onPress={toggleListening} />
-
-      <Text style={styles.status}>{statusMessage}</Text>
-
-      <View style={styles.controlRow}>
-        <TouchableOpacity style={styles.stopBtn} onPress={stopSpeaking}>
-          <Text style={styles.stopBtnText}>Interrupt / Mute Voice</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.quickGrid}>
-        {QUICK_COMMANDS.map((cmd) => (
-          <TouchableOpacity key={cmd} style={styles.chip} onPress={() => handleTranscript(cmd)}>
-            <Text style={styles.chipText}>{cmd}</Text>
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.topBar}>
+          <View>
+            <Text style={styles.brand}>ULTRON</Text>
+            <Text style={styles.subBrand}>AUTONOMOUS CORE</Text>
+          </View>
+          <TouchableOpacity style={styles.muteBtn} onPress={stopSpeaking}>
+            <Text style={styles.muteText}>MUTE</Text>
           </TouchableOpacity>
-        ))}
-        <TouchableOpacity style={[styles.chip, styles.accentChip]} onPress={runDailyBriefing}>
-          <Text style={styles.chipText}>Morning Briefing</Text>
+        </View>
+
+        <View style={styles.coreSection}>
+          <VoiceOrb listening={listening} processing={processing} onPress={toggleListening} />
+          <Text style={styles.status} numberOfLines={3}>
+            {statusMessage}
+          </Text>
+        </View>
+
+        {lastTask ? (
+          <View style={styles.resultWrap}>
+            <TaskCard task={lastTask} onConfirm={handleConfirm} />
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <View style={styles.inputBar}>
+        <TextInput
+          style={styles.input}
+          placeholder="Ask or command Ultron..."
+          placeholderTextColor={THEME.muted}
+          value={typedInput}
+          onChangeText={setTypedInput}
+          onSubmitEditing={submitTyped}
+          returnKeyType="send"
+        />
+        <TouchableOpacity style={styles.sendBtn} onPress={submitTyped} disabled={processing}>
+          <Text style={styles.sendText}>GO</Text>
         </TouchableOpacity>
       </View>
-
-      {lastTask ? <TaskCard task={lastTask} onConfirm={handleConfirm} /> : null}
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: THEME.bg },
-  content: { padding: 20, paddingBottom: 40 },
-  title: {
-    color: THEME.primary,
-    fontSize: 30,
-    fontWeight: '900',
-    letterSpacing: 6,
-    textAlign: 'center',
-    marginTop: 10,
+  root: { flex: 1, backgroundColor: THEME.bg },
+  container: { flex: 1 },
+  content: { paddingTop: TOP_PAD, paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
   },
-  subtitle: { color: THEME.muted, fontSize: 12, textAlign: 'center', marginTop: 4, letterSpacing: 1 },
-  status: { color: THEME.text, fontSize: 13, textAlign: 'center', marginBottom: 12, paddingHorizontal: 8 },
-  controlRow: { alignItems: 'center', marginBottom: 16 },
-  stopBtn: {
+  brand: {
+    color: THEME.primary,
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: 5,
+  },
+  subBrand: {
+    color: THEME.muted,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 2.4,
+    marginTop: 2,
+  },
+  muteBtn: {
     borderColor: THEME.cardBorder,
     backgroundColor: THEME.card,
     borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 16,
+    borderRadius: 8,
+    paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  stopBtnText: { color: THEME.muted, fontSize: 11, fontWeight: '600' },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 20 },
-  chip: {
+  muteText: {
+    color: THEME.muted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+  },
+  coreSection: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 300,
+  },
+  status: {
+    color: THEME.text,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    paddingHorizontal: 14,
+    marginTop: 6,
+    opacity: 0.9,
+  },
+  resultWrap: {
+    marginTop: 12,
+  },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#09090C',
+    borderTopColor: THEME.cardBorder,
+    borderTopWidth: 1,
+  },
+  input: {
+    flex: 1,
     backgroundColor: THEME.card,
     borderColor: THEME.cardBorder,
     borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 10,
+    color: THEME.text,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
   },
-  accentChip: { borderColor: THEME.primary, backgroundColor: '#230C0F' },
-  chipText: { color: THEME.text, fontSize: 12 },
+  sendBtn: {
+    backgroundColor: THEME.primary,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendText: {
+    color: THEME.onPrimary,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
 });
