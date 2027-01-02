@@ -88,12 +88,55 @@ class VoiceForegroundService : Service(), RecognitionListener {
         return START_STICKY
     }
 
+    private fun updateNotification(statusText: String) {
+        try {
+            val stopIntent = Intent(this, VoiceForegroundService::class.java).apply {
+                action = ACTION_STOP
+            }
+            val stopPendingIntent = PendingIntent.getService(
+                this,
+                0,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val openAppIntent = packageManager.getLaunchIntentForPackage(packageName)
+            val openPendingIntent = if (openAppIntent != null) {
+                PendingIntent.getActivity(
+                    this,
+                    1,
+                    openAppIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else null
+
+            val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("Ultron · Offline Wake-Word")
+                .setContentText(statusText)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(openPendingIntent)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
+                .build()
+
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (_err: Exception) {
+        }
+    }
+
     private fun startWakeWordEngine() {
         val micGranted = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        if (!micGranted || speechService != null) return
+        if (!micGranted) {
+            updateNotification("Mic permission missing! Allow Microphone in System tab.")
+            return
+        }
+        if (speechService != null) return
+
+        updateNotification("Loading offline voice model...")
 
         StorageService.unpack(
             this,
@@ -102,17 +145,18 @@ class VoiceForegroundService : Service(), RecognitionListener {
             { model ->
                 try {
                     voskModel = model
-                    val grammar = "[\"hey ultron\", \"ultron\", \"[unk]\"]"
-                    val recognizer = Recognizer(model, SAMPLE_RATE, grammar)
+                    // Full vocabulary recognizer avoids dropping OOV word "ultron"
+                    val recognizer = Recognizer(model, SAMPLE_RATE)
                     speechService = SpeechService(recognizer, SAMPLE_RATE).apply {
                         startListening(this@VoiceForegroundService)
                     }
-                } catch (_err: Exception) {
-                    // Safe guard if recognizer fails to initialize
+                    updateNotification("Active · Say \"Hey Ultron\"")
+                } catch (err: Exception) {
+                    updateNotification("Wake-word init error: ${err.message ?: "unknown"}")
                 }
             },
-            { _exception ->
-                // Model unpack failed; keep service safe without crashing
+            { exception ->
+                updateNotification("Model error: ${exception.message ?: "unpack failed"}")
             }
         )
     }
@@ -133,6 +177,20 @@ class VoiceForegroundService : Service(), RecognitionListener {
         }
     }
 
+    private val wakePatterns = listOf(
+        "hey ultron",
+        "ultron",
+        "altron",
+        "eltron",
+        "ultra on",
+        "all tron",
+        "old tron",
+        "hey ultra",
+        "hey tron",
+        "hi ultron",
+        "ok ultron"
+    )
+
     private fun checkWakePhrase(jsonText: String?, field: String) {
         if (jsonText.isNullOrBlank()) return
         val now = System.currentTimeMillis()
@@ -140,8 +198,12 @@ class VoiceForegroundService : Service(), RecognitionListener {
 
         try {
             val phrase = JSONObject(jsonText).optString(field, "").lowercase().trim()
-            if (phrase.contains("hey ultron") || phrase == "ultron") {
+            if (phrase.isNotEmpty() && field == "partial") {
+                updateNotification("Listening... ($phrase)")
+            }
+            if (wakePatterns.any { phrase.contains(it) }) {
                 lastTriggerTime = now
+                updateNotification("Wake word detected!")
                 triggerWakeAction(phrase)
             }
         } catch (_err: Exception) {
