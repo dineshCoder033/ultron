@@ -227,6 +227,46 @@ async function callGeminiJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
   throw lastErr || new Error('Gemini request failed');
 }
 
+async function callGroqJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
+  if (!env.groqApiKey) throw new Error('GROQ_API_KEY not configured');
+  const key = env.groqApiKey.trim();
+  const preferredModel = (env.groqModel || 'llama-3.3-70b-versatile').trim();
+  const modelCandidates = [...new Set([preferredModel, 'llama-3.1-8b-instant'])];
+
+  let lastErr = null;
+  for (const model of modelCandidates) {
+    try {
+      const response = await axios.post(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          model,
+          temperature,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 20000,
+        }
+      );
+      const rawText = response.data?.choices?.[0]?.message?.content;
+      if (!rawText) throw new Error('Groq returned an empty response');
+      return safeParseJson(rawText);
+    } catch (err) {
+      const detail = err.response?.data?.error?.message || err.message;
+      logger.warn({ model, status: err.response?.status, detail }, 'Groq model failed');
+      lastErr = new Error(`${model}: ${detail}`);
+    }
+  }
+  throw lastErr || new Error('Groq request failed');
+}
+
 async function callOpenAIJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
   if (!env.openaiApiKey) throw new Error('OPENAI_API_KEY not configured');
   const response = await axios.post(
@@ -261,14 +301,20 @@ async function callReasoningLLM({ systemPrompt, userPrompt, temperature = 0.2 })
   const provider = env.aiProvider;
   const order = [];
 
-  if (provider === 'gemini') order.push('gemini', 'openai', 'ollama');
+  if (env.groqApiKey) order.push('groq');
+  if (provider === 'groq') order.push('gemini', 'openai', 'ollama');
+  else if (provider === 'gemini') order.push('gemini', 'openai', 'ollama');
   else if (provider === 'openai') order.push('openai', 'gemini', 'ollama');
   else if (provider === 'ollama') order.push('ollama', 'gemini', 'openai');
   else if (provider === 'hybrid') order.push('ollama', 'gemini', 'openai');
 
+  const uniqueOrder = [...new Set(order)];
   let lastError = null;
-  for (const candidate of order) {
+  for (const candidate of uniqueOrder) {
     try {
+      if (candidate === 'groq' && env.groqApiKey) {
+        return { data: await callGroqJson({ systemPrompt, userPrompt, temperature }), provider: 'groq' };
+      }
       if (candidate === 'gemini' && env.geminiApiKey) {
         return { data: await callGeminiJson({ systemPrompt, userPrompt, temperature }), provider: 'gemini' };
       }

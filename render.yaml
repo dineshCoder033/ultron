@@ -15,7 +15,11 @@ services:
       - key: CORS_ORIGIN
         value: "*"
       - key: AI_PROVIDER
-        value: gemini
+        value: groq
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: VOICE_CLONE_PROVIDER
