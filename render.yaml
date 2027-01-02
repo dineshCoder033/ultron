@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: ultron-ai-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: 4000
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: VOICE_CLONE_PROVIDER
+        value: mock
+      - key: DEFAULT_CITY
+        value: Chennai
+      - key: DEFAULT_LAT
+        value: "13.0827"
+      - key: DEFAULT_LON
+        value: "80.2707"
+      - key: NEWS_COUNTRY
+        value: in
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
