@@ -18,6 +18,7 @@ import { configureTts, speakText, stopSpeaking } from '../services/ttsService';
 import {
   openAndroidSettings,
   openBatteryOptimizationSettings,
+  openOverlaySettings,
   startBackgroundVoiceService,
   stopBackgroundVoiceService,
 } from '../services/nativeBridge';
@@ -210,12 +211,20 @@ export default function SettingsScreen() {
             thumbColor={backgroundMode ? THEME.primary : '#71717A'}
           />
         </View>
-        <TouchableOpacity
-          style={[styles.secondaryBtn, { marginTop: 10, borderColor: THEME.cardBorder }]}
-          onPress={openBatteryOptimizationSettings}
-        >
-          <Text style={styles.secondaryBtnText}>Battery Optimization</Text>
-        </TouchableOpacity>
+        <View style={styles.btnRow}>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1, borderColor: THEME.cardBorder }]}
+            onPress={openBatteryOptimizationSettings}
+          >
+            <Text style={styles.secondaryBtnText}>Battery</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, { flex: 1, borderColor: THEME.primary }]}
+            onPress={openOverlaySettings}
+          >
+            <Text style={styles.secondaryBtnText}>Popup Overlay</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.card}>

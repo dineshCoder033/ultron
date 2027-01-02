@@ -170,34 +170,42 @@ function safeParseJson(rawText) {
 
 async function callGeminiJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
   if (!env.geminiApiKey) throw new Error('GEMINI_API_KEY not configured');
-  const isVertexExpressKey = env.geminiApiKey.startsWith('AQ.');
-  const endpoint = isVertexExpressKey
-    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(env.geminiModel)}:generateContent`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`;
-
-  const response = await axios.post(
-    endpoint,
-    {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature,
+  const key = env.geminiApiKey.trim();
+  const model = encodeURIComponent(env.geminiModel || 'gemini-2.5-flash');
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
       },
+    ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature,
     },
-    {
-      params: { key: env.geminiApiKey },
-      timeout: 20000,
-    }
-  );
+  };
 
-  const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) throw new Error('Gemini returned an empty response');
-  return safeParseJson(rawText);
+  const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`;
+  const studioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const endpoints = key.startsWith('AQ.') ? [vertexUrl, studioUrl] : [studioUrl, vertexUrl];
+
+  let lastErr = null;
+  for (const endpoint of endpoints) {
+    try {
+      const response = await axios.post(endpoint, payload, {
+        params: { key },
+        timeout: 20000,
+      });
+      const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('Gemini returned an empty response');
+      return safeParseJson(rawText);
+    } catch (err) {
+      const detail = err.response?.data?.error?.message || err.message;
+      logger.warn({ endpoint, status: err.response?.status, detail }, 'Gemini endpoint failed');
+      lastErr = new Error(detail);
+    }
+  }
+  throw lastErr || new Error('Gemini request failed');
 }
 
 async function callOpenAIJson({ systemPrompt, userPrompt, temperature = 0.2 }) {

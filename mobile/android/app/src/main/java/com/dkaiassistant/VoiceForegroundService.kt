@@ -162,6 +162,17 @@ class VoiceForegroundService : Service(), RecognitionListener {
         } catch (_err: Exception) {
         }
 
+        // Show sleek floating Ultron popup overlay when permitted (works even when app is closed)
+        try {
+            if (android.provider.Settings.canDrawOverlays(this)) {
+                val popupIntent = Intent(this, UltronPopupService::class.java).apply {
+                    putExtra(UltronPopupService.EXTRA_MESSAGE, "At your service. What do you need?")
+                }
+                startService(popupIntent)
+            }
+        } catch (_err: Exception) {
+        }
+
         try {
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

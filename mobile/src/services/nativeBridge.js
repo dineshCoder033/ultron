@@ -138,3 +138,10 @@ export async function openAndroidSettings(section = 'general') {
   }
   return false;
 }
+
+export async function openOverlaySettings() {
+  if (SpeechModule?.openOverlaySettings) {
+    return SpeechModule.openOverlaySettings();
+  }
+  return false;
+}
