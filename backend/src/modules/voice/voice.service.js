@@ -177,12 +177,27 @@ async function ensureBundledUltronVoice(userId = 'user_001') {
       logger.warn('ELEVENLABS_API_KEY missing; skipping bundled Ultron voice registration');
       return null;
     }
-    providerVoiceId = await registerWithElevenLabs({
-      name: 'Ultron Core Voice',
-      filePath,
-      mimeType,
-    });
-    logger.info({ providerVoiceId, filePath }, 'Registered bundled Ultron voice with ElevenLabs');
+    try {
+      providerVoiceId = await registerWithElevenLabs({
+        name: 'Ultron Core Voice',
+        filePath,
+        mimeType,
+      });
+      logger.info({ providerVoiceId, filePath }, 'Registered bundled Ultron voice with ElevenLabs');
+    } catch (err) {
+      if (
+        String(err.message).includes('paid_plan_required') ||
+        String(err.message).includes('can_not_use_instant_voice_cloning')
+      ) {
+        providerVoiceId = env.elevenLabsVoiceId || 'pNInz6obpgDQGcFmaJgB';
+        logger.info(
+          { providerVoiceId },
+          'ElevenLabs free tier detected — using deep studio AI voice instead of instant cloning'
+        );
+      } else {
+        throw err;
+      }
+    }
   } else if (env.voiceCloneProvider === 'xtts_local') {
     providerVoiceId = profileId;
     logger.info({ filePath }, 'Registered bundled Ultron voice for local XTTS');

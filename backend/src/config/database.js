@@ -8,6 +8,7 @@ async function connectDatabase() {
   try {
     await mongoose.connect(env.mongodbUri, {
       serverSelectionTimeoutMS: 15000,
+      family: 4,
     });
     isConnected = true;
     logger.info('MongoDB connected successfully');

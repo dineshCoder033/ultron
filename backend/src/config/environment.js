@@ -20,6 +20,7 @@ const env = {
 
   voiceCloneProvider: process.env.VOICE_CLONE_PROVIDER || 'mock',
   elevenLabsApiKey: process.env.ELEVENLABS_API_KEY || '',
+  elevenLabsVoiceId: process.env.ELEVENLABS_VOICE_ID || 'pNInz6obpgDQGcFmaJgB', // Deep, commanding free-tier voice (Adam)
   elevenLabsModelId: process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2',
   xttsServiceUrl: process.env.XTTS_SERVICE_URL || 'http://127.0.0.1:8000',
 
