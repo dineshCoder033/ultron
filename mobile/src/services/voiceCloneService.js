@@ -1,6 +1,6 @@
 import axios from 'axios';
 import DocumentPicker from 'react-native-document-picker';
-import { CONFIG } from '../constants/config';
+import { loadApiBaseUrl } from '../constants/config';
 
 export async function pickVoiceSample() {
   return DocumentPicker.pickSingle({
@@ -9,6 +9,7 @@ export async function pickVoiceSample() {
 }
 
 export async function uploadCustomVoiceSample({ file, name = 'My Voice', consentConfirmed = false }) {
+  const baseUrl = await loadApiBaseUrl();
   const formData = new FormData();
   formData.append('name', name);
   formData.append('consentConfirmed', String(consentConfirmed));
@@ -18,7 +19,7 @@ export async function uploadCustomVoiceSample({ file, name = 'My Voice', consent
     name: file.name || 'voice-sample.mp3',
   });
 
-  const { data } = await axios.post(`${CONFIG.API_BASE_URL}/voice/upload`, formData, {
+  const { data } = await axios.post(`${baseUrl}/voice/upload`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 60000,
   });
@@ -26,11 +27,13 @@ export async function uploadCustomVoiceSample({ file, name = 'My Voice', consent
 }
 
 export async function listVoiceProfiles() {
-  const { data } = await axios.get(`${CONFIG.API_BASE_URL}/voice/profiles`);
+  const baseUrl = await loadApiBaseUrl();
+  const { data } = await axios.get(`${baseUrl}/voice/profiles`);
   return data.profiles || [];
 }
 
 export async function deleteVoiceProfile(profileId) {
-  const { data } = await axios.delete(`${CONFIG.API_BASE_URL}/voice/${profileId}`);
+  const baseUrl = await loadApiBaseUrl();
+  const { data } = await axios.delete(`${baseUrl}/voice/${profileId}`);
   return data;
 }

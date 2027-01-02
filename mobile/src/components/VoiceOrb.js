@@ -3,56 +3,111 @@ import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native
 import { THEME } from '../constants/theme';
 
 export default function VoiceOrb({ listening, processing, onPress }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+  const outerPulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (listening || processing) {
-      const loop = Animated.loop(
+      const innerLoop = Animated.loop(
         Animated.sequence([
-          Animated.timing(scale, { toValue: 1.15, duration: 700, useNativeDriver: true }),
-          Animated.timing(scale, { toValue: 1.0, duration: 700, useNativeDriver: true }),
+          Animated.timing(pulse, { toValue: 1.12, duration: listening ? 500 : 750, useNativeDriver: true }),
+          Animated.timing(pulse, { toValue: 1.0, duration: listening ? 500 : 750, useNativeDriver: true }),
         ])
       );
-      loop.start();
-      return () => loop.stop();
+      const outerLoop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(outerPulse, { toValue: 1.24, duration: listening ? 700 : 1000, useNativeDriver: true }),
+          Animated.timing(outerPulse, { toValue: 1.0, duration: listening ? 700 : 1000, useNativeDriver: true }),
+        ])
+      );
+      innerLoop.start();
+      outerLoop.start();
+      return () => {
+        innerLoop.stop();
+        outerLoop.stop();
+      };
     }
-    scale.setValue(1);
+    pulse.setValue(1);
+    outerPulse.setValue(1);
     return undefined;
-  }, [listening, processing, scale]);
+  }, [listening, processing, pulse, outerPulse]);
 
-  const orbColor = listening ? THEME.danger : processing ? THEME.accent : THEME.primary;
-  const label = listening ? 'Listening...' : processing ? 'Thinking...' : 'Tap to Speak';
+  const coreColor = listening ? THEME.primaryGlow : processing ? THEME.primaryDark : THEME.primary;
+  const label = listening ? 'LISTENING...' : processing ? 'ANALYSING...' : 'TAP TO SPEAK';
+  const subLabel = listening ? 'Tap to stop' : processing ? 'Ultron Brain active' : 'Voice Core Ready';
 
   return (
     <View style={styles.container}>
-      <Animated.View style={[styles.ring, { borderColor: orbColor, transform: [{ scale }] }]}>
-        <TouchableOpacity activeOpacity={0.85} style={[styles.orb, { backgroundColor: orbColor }]} onPress={onPress}>
-          <Text style={styles.icon}>{listening ? '■' : '🎙'}</Text>
-        </TouchableOpacity>
-      </Animated.View>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.coreStage}>
+        <Animated.View
+          style={[
+            styles.outerRing,
+            { borderColor: listening ? THEME.primaryGlow : 'rgba(239,68,68,0.35)', transform: [{ scale: outerPulse }] },
+          ]}
+        />
+        <Animated.View style={[styles.midRing, { borderColor: coreColor, transform: [{ scale: pulse }] }]}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[styles.orb, { backgroundColor: '#1A0709', borderColor: coreColor }]}
+            onPress={onPress}
+          >
+            <View style={[styles.innerCore, { backgroundColor: coreColor }]}>
+              <Text style={styles.icon}>{listening ? '■' : '◉'}</Text>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+      <Text style={[styles.label, { color: listening ? THEME.primaryGlow : THEME.text }]}>{label}</Text>
+      <Text style={styles.subLabel}>{subLabel}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', marginVertical: 24 },
-  ring: {
-    width: 170,
-    height: 170,
-    borderRadius: 85,
+  container: { alignItems: 'center', marginVertical: 20 },
+  coreStage: {
+    width: 210,
+    height: 210,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  outerRing: {
+    position: 'absolute',
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    borderWidth: 1.5,
+  },
+  midRing: {
+    width: 168,
+    height: 168,
+    borderRadius: 84,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(239,68,68,0.06)',
   },
   orb: {
     width: 136,
     height: 136,
     borderRadius: 68,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 10,
+    elevation: 16,
+    shadowColor: THEME.primaryGlow,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.75,
+    shadowRadius: 20,
   },
-  icon: { fontSize: 44, color: '#fff' },
-  label: { color: THEME.text, fontSize: 16, fontWeight: '600', marginTop: 14 },
+  innerCore: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: { fontSize: 30, color: '#FFFFFF', fontWeight: '700' },
+  label: { fontSize: 15, fontWeight: '800', letterSpacing: 2, marginTop: 12 },
+  subLabel: { color: THEME.muted, fontSize: 12, marginTop: 4 },
 });

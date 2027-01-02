@@ -1,33 +1,72 @@
 import Tts from 'react-native-tts';
 import RNFS from 'react-native-fs';
 import Sound from 'react-native-sound';
-import { CONFIG } from '../constants/config';
+import { CONFIG, loadApiBaseUrl } from '../constants/config';
 
 Sound.setCategory('Playback');
 
 let useCustomVoice = false;
 let activeProfileId = null;
+let voiceRate = 0.46; // Measured, confident Ultron pace
+let voicePitch = 0.85; // Slightly deeper original AI tone
+let activeSound = null;
+let isSpeakingNow = false;
 
-export function configureTts({ customVoiceEnabled = false, profileId = null, language = CONFIG.DEFAULT_LOCALE }) {
+export function configureTts({
+  customVoiceEnabled = false,
+  profileId = null,
+  language = CONFIG.DEFAULT_LOCALE,
+  rate = voiceRate,
+  pitch = voicePitch,
+}) {
   useCustomVoice = customVoiceEnabled;
   activeProfileId = profileId;
+  voiceRate = rate;
+  voicePitch = pitch;
   Tts.setDefaultLanguage(language).catch(() => {});
-  Tts.setDefaultRate(0.5);
+  Tts.setDefaultRate(voiceRate, true).catch(() => {});
+  Tts.setDefaultPitch(voicePitch).catch(() => {});
+}
+
+export function stopSpeaking() {
+  isSpeakingNow = false;
+  try {
+    Tts.stop();
+  } catch (_err) {
+    // Ignore stop error if idle
+  }
+  if (activeSound) {
+    try {
+      activeSound.stop(() => {
+        activeSound?.release();
+        activeSound = null;
+      });
+    } catch (_err) {
+      activeSound = null;
+    }
+  }
+}
+
+export function getIsSpeaking() {
+  return isSpeakingNow;
 }
 
 export async function speakText(text, language = CONFIG.DEFAULT_LOCALE) {
   if (!text) return;
+  stopSpeaking();
+  isSpeakingNow = true;
 
   if (useCustomVoice) {
     try {
-      const response = await fetch(`${CONFIG.API_BASE_URL}/voice/speak`, {
+      const baseUrl = await loadApiBaseUrl();
+      const response = await fetch(`${baseUrl}/voice/speak`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, profileId: activeProfileId, language }),
       });
 
       const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('audio/')) {
+      if (contentType.includes('audio/') && isSpeakingNow) {
         const buffer = await response.arrayBuffer();
         const bytes = new Uint8Array(buffer);
         let binary = '';
@@ -39,10 +78,14 @@ export async function speakText(text, language = CONFIG.DEFAULT_LOCALE) {
         await RNFS.writeFile(targetPath, base64, 'base64');
 
         await new Promise((resolve, reject) => {
+          if (!isSpeakingNow) return resolve();
           const sound = new Sound(targetPath, '', (err) => {
             if (err) return reject(err);
+            activeSound = sound;
             sound.play((ok) => {
               sound.release();
+              if (activeSound === sound) activeSound = null;
+              isSpeakingNow = false;
               if (ok) resolve();
               else reject(new Error('Playback failed'));
             });
@@ -51,10 +94,16 @@ export async function speakText(text, language = CONFIG.DEFAULT_LOCALE) {
         return;
       }
     } catch (_err) {
-      // Automatic fallback to fast Android TTS when offline or provider is mock
+      // Automatic fallback to local Android TTS when offline or provider unavailable
     }
   }
 
-  Tts.stop();
-  Tts.speak(text);
+  try {
+    Tts.setDefaultLanguage(language).catch(() => {});
+    Tts.setDefaultRate(voiceRate, true).catch(() => {});
+    Tts.setDefaultPitch(voicePitch).catch(() => {});
+    Tts.speak(text);
+  } finally {
+    isSpeakingNow = false;
+  }
 }

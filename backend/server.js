@@ -25,7 +25,7 @@ async function bootstrap() {
   startDailySummaryJob(io);
 
   server.listen(env.port, () => {
-    logger.info(`DK AI Assistant backend running on http://localhost:${env.port}`);
+    logger.info(`Ultron AI backend running on http://localhost:${env.port}`);
   });
 }
 

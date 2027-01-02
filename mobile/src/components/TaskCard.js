@@ -15,10 +15,14 @@ export default function TaskCard({ task, onConfirm }) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.intent}>{task.intent}</Text>
+        <Text style={styles.intent}>
+          {task.intent}
+          {task.riskLevel ? ` · ${task.riskLevel.toUpperCase()}` : ''}
+        </Text>
         <Text style={[styles.badge, { color, borderColor: color }]}>{task.status}</Text>
       </View>
       <Text style={styles.transcript}>“{task.transcript}”</Text>
+      {task.summary ? <Text style={styles.summary}>Plan: {task.summary}</Text> : null}
       {task.voiceResponse ? <Text style={styles.reply}>{task.voiceResponse}</Text> : null}
 
       {task.status === 'awaiting_confirmation' && onConfirm ? (
@@ -43,6 +47,7 @@ const styles = StyleSheet.create({
   intent: { color: THEME.primary, fontWeight: '700', fontSize: 13 },
   badge: { fontSize: 11, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   transcript: { color: THEME.text, fontSize: 14, marginTop: 8 },
+  summary: { color: THEME.primary, fontSize: 11, marginTop: 4, fontStyle: 'italic' },
   reply: { color: THEME.muted, fontSize: 13, marginTop: 6 },
   confirmBtn: {
     marginTop: 10,
@@ -51,5 +56,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  confirmText: { color: '#090D16', fontWeight: '700' },
+  confirmText: { color: THEME.onPrimary, fontWeight: '700' },
 });

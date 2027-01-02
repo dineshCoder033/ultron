@@ -3,12 +3,16 @@ const Task = require('../models/Task');
 const Reminder = require('../models/Reminder');
 const VoiceProfile = require('../models/VoiceProfile');
 const DailyReport = require('../models/DailyReport');
+const Memory = require('../models/Memory');
+const ConversationTurn = require('../models/ConversationTurn');
 
 const mem = {
   tasks: [],
   reminders: [],
   voiceProfiles: [],
   dailyReports: [],
+  memories: [],
+  turns: [],
 };
 
 async function saveTask(doc) {
@@ -104,6 +108,69 @@ async function saveDailyReport(doc) {
   return record;
 }
 
+// --- Long-Term Memory ---
+async function upsertMemory(doc) {
+  if (getDbStatus()) {
+    return Memory.findOneAndUpdate({ userId: doc.userId, key: doc.key }, doc, { upsert: true, new: true }).lean();
+  }
+  const idx = mem.memories.findIndex((m) => m.userId === doc.userId && m.key === doc.key);
+  const record = { ...doc, updatedAt: new Date(), createdAt: idx >= 0 ? mem.memories[idx].createdAt : new Date() };
+  if (idx >= 0) mem.memories[idx] = record;
+  else mem.memories.unshift(record);
+  return record;
+}
+
+async function listMemories(userId, limit = 100) {
+  if (getDbStatus()) {
+    return Memory.find({ userId }).sort({ pinned: -1, updatedAt: -1 }).limit(limit).lean();
+  }
+  return mem.memories
+    .filter((m) => m.userId === userId)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || new Date(b.updatedAt) - new Date(a.updatedAt))
+    .slice(0, limit);
+}
+
+async function deleteMemoryById(userId, memoryId) {
+  if (getDbStatus()) return Memory.findOneAndDelete({ userId, memoryId }).lean();
+  const idx = mem.memories.findIndex((m) => m.userId === userId && m.memoryId === memoryId);
+  if (idx < 0) return null;
+  const [removed] = mem.memories.splice(idx, 1);
+  return removed;
+}
+
+async function clearUserMemories(userId) {
+  if (getDbStatus()) return Memory.deleteMany({ userId });
+  const before = mem.memories.length;
+  mem.memories = mem.memories.filter((m) => m.userId !== userId);
+  return { deletedCount: before - mem.memories.length };
+}
+
+// --- Short-Term Conversation Memory ---
+async function saveConversationTurn(doc) {
+  if (getDbStatus()) {
+    return ConversationTurn.create(doc);
+  }
+  const record = { ...doc, createdAt: new Date(), updatedAt: new Date() };
+  mem.turns.push(record);
+  if (mem.turns.length > 500) mem.turns = mem.turns.slice(-500);
+  return record;
+}
+
+async function listRecentTurns(userId, limit = 10) {
+  if (getDbStatus()) {
+    const docs = await ConversationTurn.find({ userId }).sort({ createdAt: -1 }).limit(limit).lean();
+    return docs.reverse();
+  }
+  return mem.turns.filter((t) => t.userId === userId).slice(-limit);
+}
+
+async function clearUserConversations(userId) {
+  if (getDbStatus()) return ConversationTurn.deleteMany({ userId });
+  const before = mem.turns.length;
+  mem.turns = mem.turns.filter((t) => t.userId !== userId);
+  return { deletedCount: before - mem.turns.length };
+}
+
 module.exports = {
   saveTask,
   getTaskById,
@@ -117,4 +184,11 @@ module.exports = {
   getActiveVoiceProfile,
   deleteVoiceProfile,
   saveDailyReport,
+  upsertMemory,
+  listMemories,
+  deleteMemoryById,
+  clearUserMemories,
+  saveConversationTurn,
+  listRecentTurns,
+  clearUserConversations,
 };

@@ -6,6 +6,37 @@ const { INTENTS, ALLOWED_INTENTS } = require('../../../../shared/constants/inten
 function parseWithLocalRules(text) {
   const lower = text.toLowerCase().trim();
 
+  // Open App
+  const openAppMatch = text.match(/^(?:open|launch|start)\s+(?!http|www\.)([a-zA-Z0-9\s._-]+)$/i);
+  if (openAppMatch) {
+    const appName = openAppMatch[1].trim();
+    if (!['settings', 'wifi', 'bluetooth'].includes(appName.toLowerCase())) {
+      return { intent: INTENTS.OPEN_APP, parameters: { app_name: appName }, confidence: 0.9 };
+    }
+  }
+
+  // Open Settings
+  const settingsMatch = text.match(/(?:open\s+)?(wifi|bluetooth|sound|battery|display)?\s*settings/i);
+  if (settingsMatch) {
+    return {
+      intent: INTENTS.OPEN_SETTINGS,
+      parameters: { section: (settingsMatch[1] || 'general').toLowerCase() },
+      confidence: 0.88,
+    };
+  }
+
+  // Open URL
+  const urlMatch = text.match(/https?:\/\/\S+/i);
+  if (urlMatch) {
+    return { intent: INTENTS.OPEN_URL, parameters: { url: urlMatch[0] }, confidence: 0.95 };
+  }
+
+  // Web search
+  const searchMatch = text.match(/^(?:search|google|look up)\s+(?:for\s+)?(.+)/i);
+  if (searchMatch) {
+    return { intent: INTENTS.WEB_SEARCH, parameters: { query: searchMatch[1].trim() }, confidence: 0.92 };
+  }
+
   // WhatsApp
   const waMatch =
     text.match(/whatsapp\s+(?:message\s+)?(?:to\s+)?([a-zA-Z0-9\s]+?)\s+(?:saying|that|:)\s+(.+)/i) ||
@@ -65,7 +96,7 @@ function parseWithLocalRules(text) {
       intent: INTENTS.SEND_EMAIL,
       parameters: {
         recipient: emailSendMatch[1].trim(),
-        subject: 'Message from DK AI Assistant',
+        subject: 'Message from Ultron',
         body: emailSendMatch[2].trim(),
       },
       confidence: 0.85,
@@ -131,48 +162,13 @@ function parseWithLocalRules(text) {
   return null;
 }
 
-async function parseWithOllama(text) {
-  const prompt = [
-    'You are an intent parser for a voice assistant.',
-    `Allowed intents: ${ALLOWED_INTENTS.join(', ')}.`,
-    'Return ONLY valid JSON: {"intent":"...","parameters":{},"confidence":0.0-1.0}.',
-    `User command: "${text}"`,
-  ].join('\n');
-
-  const response = await axios.post(
-    `${env.ollamaBaseUrl}/api/generate`,
-    { model: env.ollamaModel, prompt, stream: false, format: 'json' },
-    { timeout: 12000 }
-  );
-  return JSON.parse(response.data.response);
+function safeParseJson(rawText) {
+  const trimmed = String(rawText || '').trim();
+  const withoutFence = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+  return JSON.parse(withoutFence);
 }
 
-async function parseWithOpenAI(text) {
-  if (!env.openaiApiKey) throw new Error('OPENAI_API_KEY not configured');
-  const response = await axios.post(
-    'https://api.openai.com/v1/chat/completions',
-    {
-      model: env.openaiModel,
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'system',
-          content: `Parse the user command into JSON with keys "intent" (one of ${ALLOWED_INTENTS.join(
-            ', '
-          )}), "parameters" (object), and "confidence" (0..1).`,
-        },
-        { role: 'user', content: text },
-      ],
-    },
-    {
-      headers: { Authorization: `Bearer ${env.openaiApiKey}` },
-      timeout: 12000,
-    }
-  );
-  return JSON.parse(response.data.choices[0].message.content);
-}
-
-async function parseWithGemini(text) {
+async function callGeminiJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
   if (!env.geminiApiKey) throw new Error('GEMINI_API_KEY not configured');
   const isVertexExpressKey = env.geminiApiKey.startsWith('AQ.');
   const endpoint = isVertexExpressKey
@@ -185,53 +181,104 @@ async function parseWithGemini(text) {
       contents: [
         {
           role: 'user',
-          parts: [
-            {
-              text: [
-                'You are an intent parser for a voice assistant.',
-                `Allowed intents: ${ALLOWED_INTENTS.join(', ')}.`,
-                'Return ONLY valid JSON: {"intent":"...","parameters":{},"confidence":0.0-1.0}.',
-                `User command: "${text}"`,
-              ].join('\n'),
-            },
-          ],
+          parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
         },
       ],
       generationConfig: {
         responseMimeType: 'application/json',
-        temperature: 0,
+        temperature,
       },
     },
     {
       params: { key: env.geminiApiKey },
-      timeout: 12000,
+      timeout: 20000,
     }
   );
 
   const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) throw new Error('Gemini returned an empty response');
-  return JSON.parse(rawText);
+  return safeParseJson(rawText);
+}
+
+async function callOpenAIJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
+  if (!env.openaiApiKey) throw new Error('OPENAI_API_KEY not configured');
+  const response = await axios.post(
+    'https://api.openai.com/v1/chat/completions',
+    {
+      model: env.openaiModel,
+      temperature,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    },
+    {
+      headers: { Authorization: `Bearer ${env.openaiApiKey}` },
+      timeout: 20000,
+    }
+  );
+  return safeParseJson(response.data.choices[0].message.content);
+}
+
+async function callOllamaJson({ systemPrompt, userPrompt }) {
+  const response = await axios.post(
+    `${env.ollamaBaseUrl}/api/generate`,
+    { model: env.ollamaModel, prompt: `${systemPrompt}\n\n${userPrompt}`, stream: false, format: 'json' },
+    { timeout: 20000 }
+  );
+  return safeParseJson(response.data.response);
+}
+
+async function callReasoningLLM({ systemPrompt, userPrompt, temperature = 0.2 }) {
+  const provider = env.aiProvider;
+  const order = [];
+
+  if (provider === 'gemini') order.push('gemini', 'openai', 'ollama');
+  else if (provider === 'openai') order.push('openai', 'gemini', 'ollama');
+  else if (provider === 'ollama') order.push('ollama', 'gemini', 'openai');
+  else if (provider === 'hybrid') order.push('ollama', 'gemini', 'openai');
+
+  let lastError = null;
+  for (const candidate of order) {
+    try {
+      if (candidate === 'gemini' && env.geminiApiKey) {
+        return { data: await callGeminiJson({ systemPrompt, userPrompt, temperature }), provider: 'gemini' };
+      }
+      if (candidate === 'openai' && env.openaiApiKey) {
+        return { data: await callOpenAIJson({ systemPrompt, userPrompt, temperature }), provider: 'openai' };
+      }
+      if (candidate === 'ollama') {
+        return { data: await callOllamaJson({ systemPrompt, userPrompt }), provider: 'ollama' };
+      }
+    } catch (err) {
+      lastError = err;
+      logger.warn({ err: err.message, candidate }, 'LLM provider attempt failed, trying fallback');
+    }
+  }
+
+  if (lastError) throw lastError;
+  throw new Error('No AI provider configured');
 }
 
 async function generateIntent(text) {
-  const provider = env.aiProvider;
+  const systemPrompt = [
+    'You are an intent parser for Ultron voice assistant.',
+    `Allowed intents: ${ALLOWED_INTENTS.join(', ')}.`,
+    'Return ONLY valid JSON: {"intent":"...","parameters":{},"confidence":0.0}.',
+  ].join('\n');
+
   try {
-    if (provider === 'gemini') return await parseWithGemini(text);
-    if (provider === 'ollama') return await parseWithOllama(text);
-    if (provider === 'openai') return await parseWithOpenAI(text);
-    if (provider === 'hybrid') {
-      try {
-        return await parseWithOllama(text);
-      } catch (err) {
-        logger.warn({ err: err.message }, 'Ollama failed in hybrid mode, falling back to Gemini/OpenAI/rules');
-        if (env.geminiApiKey) return await parseWithGemini(text);
-        if (env.openaiApiKey) return await parseWithOpenAI(text);
-      }
-    }
+    const { data } = await callReasoningLLM({
+      systemPrompt,
+      userPrompt: `User command: "${text}"`,
+      temperature: 0,
+    });
+    return data;
   } catch (err) {
-    logger.warn({ err: err.message, provider }, 'LLM provider failed, using local rule parser');
+    logger.warn({ err: err.message }, 'LLM intent parser failed, using local rules');
+    return parseWithLocalRules(text);
   }
-  return parseWithLocalRules(text);
 }
 
-module.exports = { generateIntent, parseWithLocalRules };
+module.exports = { generateIntent, parseWithLocalRules, callReasoningLLM };

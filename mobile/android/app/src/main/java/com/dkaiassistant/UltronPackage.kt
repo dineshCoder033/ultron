@@ -10,7 +10,8 @@ class UltronPackage : ReactPackage {
         PhoneModule(reactContext),
         AlarmModule(reactContext),
         SpeechModule(reactContext),
-        NotificationModule(reactContext)
+        NotificationModule(reactContext),
+        AppLauncherModule(reactContext)
     )
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =

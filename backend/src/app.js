@@ -29,7 +29,7 @@ app.use('/api/v1', apiRoutes);
 
 app.get('/', (_req, res) => {
   res.json({
-    name: 'DK AI Assistant (Ultron) API',
+    name: 'Ultron AI Assistant API',
     version: '1.0.0',
     docs: '/api/v1/health',
   });

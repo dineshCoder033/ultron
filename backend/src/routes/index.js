@@ -14,8 +14,16 @@ const weatherController = require('../modules/weather/weather.controller');
 const newsController = require('../modules/news/news.controller');
 const reminderController = require('../modules/reminders/reminder.controller');
 const reportController = require('../modules/reports/report.controller');
+const memoryController = require('../modules/memory/memory.controller');
 
 const router = express.Router();
+
+const memorySchema = z.object({
+  category: z.enum(['identity', 'preference', 'habit', 'fact', 'workflow']).optional().default('fact'),
+  key: z.string().min(1).max(80),
+  value: z.string().min(1).max(500),
+  pinned: z.boolean().optional().default(false),
+});
 
 const commandSchema = z.object({
   transcript: z.string().min(1).max(1000),
@@ -27,7 +35,7 @@ const commandSchema = z.object({
 router.get('/health', (_req, res) => {
   res.json({
     success: true,
-    service: 'dk-ai-assistant-backend',
+    service: 'ultron-ai-backend',
     dbConnected: getDbStatus(),
     aiProvider: env.aiProvider,
     voiceCloneProvider: env.voiceCloneProvider,
@@ -71,6 +79,14 @@ router.get('/news', authMiddleware, newsController.getHeadlines);
 
 // Daily Summary
 router.get('/reports/daily', authMiddleware, reportController.getDailyReport);
+
+// Long-Term & Short-Term Memory
+router.get('/memory', authMiddleware, memoryController.getMemories);
+router.post('/memory', authMiddleware, validateBody(memorySchema), memoryController.createOrUpdateMemory);
+router.delete('/memory/:memoryId', authMiddleware, memoryController.removeMemory);
+router.delete('/memory', authMiddleware, memoryController.clearMemories);
+router.get('/conversations/recent', authMiddleware, memoryController.getRecentConversations);
+router.delete('/conversations', authMiddleware, memoryController.clearConversations);
 
 // Integrations status
 router.get('/integrations/status', authMiddleware, (_req, res) => {

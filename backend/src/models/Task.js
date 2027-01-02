@@ -10,6 +10,11 @@ const taskSchema = new mongoose.Schema(
     intent: { type: String, required: true },
     parameters: { type: mongoose.Schema.Types.Mixed, default: {} },
     executor: { type: String, enum: ['native', 'backend'], default: 'backend' },
+    riskLevel: { type: String, enum: ['low', 'medium', 'high'], default: 'low' },
+    mode: { type: String, enum: ['direct_answer', 'single_action', 'multi_step_plan', 'clarify'], default: 'single_action' },
+    provider: { type: String, default: 'local_rules' },
+    summary: { type: String, default: '' },
+    plan: { type: [mongoose.Schema.Types.Mixed], default: [] },
     requiresConfirmation: { type: Boolean, default: false },
     status: {
       type: String,

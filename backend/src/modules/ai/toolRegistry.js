@@ -1,7 +1,10 @@
 const { z } = require('zod');
-const { INTENTS, ALLOWED_INTENTS } = require('../../../../shared/constants/intents');
+const { INTENTS, ALLOWED_INTENTS, getRiskLevel } = require('../../../../shared/constants/intents');
 
 const toolSchemas = {
+  [INTENTS.GENERAL_ANSWER]: z.object({
+    answer: z.string().min(1),
+  }),
   [INTENTS.SEND_SMS]: z.object({
     contact_name: z.string().min(1),
     message: z.string().min(1),
@@ -58,6 +61,19 @@ const toolSchemas = {
   [INTENTS.DAILY_SUMMARY]: z.object({
     date: z.string().optional(),
   }),
+  [INTENTS.OPEN_APP]: z.object({
+    app_name: z.string().min(1),
+    package_name: z.string().optional(),
+  }),
+  [INTENTS.OPEN_URL]: z.object({
+    url: z.string().min(4),
+  }),
+  [INTENTS.WEB_SEARCH]: z.object({
+    query: z.string().min(1),
+  }),
+  [INTENTS.OPEN_SETTINGS]: z.object({
+    section: z.string().optional().default('general'),
+  }),
 };
 
 const aiResponseSchema = z.object({
@@ -65,6 +81,22 @@ const aiResponseSchema = z.object({
   parameters: z.record(z.any()).default({}),
   requires_confirmation: z.boolean().optional(),
   confidence: z.number().min(0).max(1).optional(),
+});
+
+const planStepSchema = z.object({
+  stepId: z.string().min(1).optional(),
+  intent: z.enum(ALLOWED_INTENTS),
+  parameters: z.record(z.any()).default({}),
+  reason: z.string().optional().default(''),
+});
+
+const brainPlanSchema = z.object({
+  mode: z.enum(['direct_answer', 'single_action', 'multi_step_plan', 'clarify']),
+  summary: z.string().optional().default(''),
+  response: z.string().min(1),
+  confidence: z.number().min(0).max(1).optional().default(0.85),
+  needs_clarification: z.boolean().optional().default(false),
+  steps: z.array(planStepSchema).default([]),
 });
 
 function validateToolCall(raw) {
@@ -85,7 +117,40 @@ function validateToolCall(raw) {
     intent: parsed.data.intent,
     parameters: validatedParams.data,
     confidence: parsed.data.confidence ?? 0.85,
+    riskLevel: getRiskLevel(parsed.data.intent),
   };
 }
 
-module.exports = { toolSchemas, validateToolCall, ALLOWED_INTENTS };
+function validatePlan(rawPlan) {
+  const parsed = brainPlanSchema.safeParse(rawPlan);
+  if (!parsed.success) {
+    throw new Error(`Invalid Ultron plan structure: ${parsed.error.message}`);
+  }
+
+  const validatedSteps = parsed.data.steps.map((step, index) => {
+    const tool = validateToolCall({
+      intent: step.intent,
+      parameters: step.parameters,
+      confidence: parsed.data.confidence,
+    });
+    return {
+      stepId: step.stepId || `step_${index + 1}`,
+      intent: tool.intent,
+      parameters: tool.parameters,
+      riskLevel: tool.riskLevel,
+      reason: step.reason || '',
+      status: 'pending',
+    };
+  });
+
+  return {
+    mode: parsed.data.mode,
+    summary: parsed.data.summary || '',
+    response: parsed.data.response,
+    confidence: parsed.data.confidence,
+    needsClarification: parsed.data.needs_clarification,
+    steps: validatedSteps,
+  };
+}
+
+module.exports = { toolSchemas, validateToolCall, validatePlan, ALLOWED_INTENTS };

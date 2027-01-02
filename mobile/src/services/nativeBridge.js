@@ -1,6 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 
-const { PhoneModule, AlarmModule, SpeechModule, NotificationModule } = NativeModules;
+const { PhoneModule, AlarmModule, SpeechModule, NotificationModule, AppLauncherModule } = NativeModules;
 
 export async function executeNativeAction(action, params = {}) {
   if (Platform.OS !== 'android') {
@@ -8,6 +8,55 @@ export async function executeNativeAction(action, params = {}) {
   }
 
   switch (action) {
+    case 'OPEN_APP': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      const res = await AppLauncherModule.openApp(params.app_name || '', params.package_name || null);
+      if (res?.opened) {
+        return {
+          status: 'completed',
+          result: res,
+          voiceResponse: `Opening ${params.app_name}.`,
+        };
+      }
+      return {
+        status: 'failed',
+        result: res,
+        error: 'APP_NOT_INSTALLED',
+        voiceResponse: `${params.app_name} is not installed on this device.`,
+      };
+    }
+
+    case 'OPEN_URL': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      const url = await AppLauncherModule.openUrl(params.url);
+      return {
+        status: 'completed',
+        result: { url },
+        voiceResponse: `Opening ${url}.`,
+      };
+    }
+
+    case 'WEB_SEARCH': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      const url = await AppLauncherModule.webSearch(params.query);
+      return {
+        status: 'completed',
+        result: { query: params.query, url },
+        voiceResponse: `Searching the web for ${params.query}.`,
+      };
+    }
+
+    case 'OPEN_SETTINGS': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      const section = params.section || 'general';
+      await AppLauncherModule.openSettings(section);
+      return {
+        status: 'completed',
+        result: { section },
+        voiceResponse: `Opening ${section} settings.`,
+      };
+    }
+
     case 'MAKE_CALL':
       if (!PhoneModule) throw new Error('PhoneModule not linked');
       await PhoneModule.dialNumber(params.phone || params.contact_name);
@@ -72,6 +121,20 @@ export async function startBackgroundVoiceService() {
 export async function stopBackgroundVoiceService() {
   if (SpeechModule?.stopForegroundService) {
     return SpeechModule.stopForegroundService();
+  }
+  return false;
+}
+
+export async function openBatteryOptimizationSettings() {
+  if (SpeechModule?.openBatteryOptimizationSettings) {
+    return SpeechModule.openBatteryOptimizationSettings();
+  }
+  return false;
+}
+
+export async function openAndroidSettings(section = 'general') {
+  if (AppLauncherModule?.openSettings) {
+    return AppLauncherModule.openSettings(section);
   }
   return false;
 }
