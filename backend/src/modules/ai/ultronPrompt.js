@@ -19,6 +19,8 @@ const ULTRON_SYSTEM_PROMPT = [
   '- OPEN_URL: { "url": "https://..." }',
   '- WEB_SEARCH: { "query": "..." }',
   '- OPEN_SETTINGS: { "section": "wifi|bluetooth|sound|battery|general" }',
+  '- TOGGLE_FLASHLIGHT: { "enabled": true|false }',
+  '- OPEN_CAMERA: {}',
   '- SET_ALARM: { "time": "06:00 AM", "label": "Ultron Alarm" }',
   '- CREATE_REMINDER: { "title": "...", "due_at": "ISO-8601 timestamp" }',
   '- CREATE_EVENT: { "title": "...", "start_time": "ISO-8601", "description": "..." }',

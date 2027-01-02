@@ -74,6 +74,10 @@ const toolSchemas = {
   [INTENTS.OPEN_SETTINGS]: z.object({
     section: z.string().optional().default('general'),
   }),
+  [INTENTS.TOGGLE_FLASHLIGHT]: z.object({
+    enabled: z.boolean().optional().default(true),
+  }),
+  [INTENTS.OPEN_CAMERA]: z.object({}),
 };
 
 const aiResponseSchema = z.object({

@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import TaskCard from '../components/TaskCard';
 import { THEME } from '../constants/theme';
 import { confirmAssistantTask, fetchTaskHistory } from '../services/apiService';
@@ -22,9 +23,11 @@ export default function HistoryScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const handleConfirm = async (taskId) => {
     setErrorMsg('');

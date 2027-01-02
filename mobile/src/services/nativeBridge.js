@@ -57,6 +57,27 @@ export async function executeNativeAction(action, params = {}) {
       };
     }
 
+    case 'TOGGLE_FLASHLIGHT': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      const enabled = params.enabled !== false;
+      await AppLauncherModule.toggleFlashlight(enabled);
+      return {
+        status: 'completed',
+        result: { enabled },
+        voiceResponse: enabled ? 'Flashlight turned on.' : 'Flashlight turned off.',
+      };
+    }
+
+    case 'OPEN_CAMERA': {
+      if (!AppLauncherModule) throw new Error('AppLauncherModule not linked');
+      await AppLauncherModule.openCamera();
+      return {
+        status: 'completed',
+        result: { opened: true },
+        voiceResponse: 'Opening camera.',
+      };
+    }
+
     case 'MAKE_CALL':
       if (!PhoneModule) throw new Error('PhoneModule not linked');
       await PhoneModule.dialNumber(params.phone || params.contact_name);

@@ -6,6 +6,21 @@ const { INTENTS, ALLOWED_INTENTS } = require('../../../../shared/constants/inten
 function parseWithLocalRules(text) {
   const lower = text.toLowerCase().trim();
 
+  // Flashlight
+  if (lower.includes('flashlight') || lower.includes('torch')) {
+    const turnOff = lower.includes('off') || lower.includes('disable') || lower.includes('stop');
+    return {
+      intent: INTENTS.TOGGLE_FLASHLIGHT,
+      parameters: { enabled: !turnOff },
+      confidence: 0.94,
+    };
+  }
+
+  // Camera
+  if (lower.includes('camera') || lower.includes('photo')) {
+    return { intent: INTENTS.OPEN_CAMERA, parameters: {}, confidence: 0.92 };
+  }
+
   // Open App
   const openAppMatch = text.match(/^(?:open|launch|start)\s+(?!http|www\.)([a-zA-Z0-9\s._-]+)$/i);
   if (openAppMatch) {

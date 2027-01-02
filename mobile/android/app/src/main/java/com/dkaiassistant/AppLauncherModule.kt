@@ -1,7 +1,11 @@
 package com.dkaiassistant
 
+import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -150,6 +154,38 @@ class AppLauncherModule(private val reactContext: ReactApplicationContext) :
             promise.resolve(action)
         } catch (e: Exception) {
             promise.reject("OPEN_SETTINGS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun toggleFlashlight(enabled: Boolean, promise: Promise) {
+        try {
+            val cameraManager = reactContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                val chars = cameraManager.getCameraCharacteristics(id)
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                promise.reject("NO_FLASH", "No flashlight hardware available on this device")
+                return
+            }
+            cameraManager.setTorchMode(cameraId, enabled)
+            promise.resolve(enabled)
+        } catch (e: Exception) {
+            promise.reject("FLASHLIGHT_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openCamera(promise: Promise) {
+        try {
+            val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("OPEN_CAMERA_ERROR", e.message, e)
         }
     }
 }
