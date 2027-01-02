@@ -105,7 +105,7 @@ class VoiceForegroundService : Service(), RecognitionListener {
                     speechService = SpeechService(recognizer, SAMPLE_RATE).apply {
                         startListening(this@VoiceForegroundService)
                     }
-                } catch (_err) {
+                } catch (_err: Exception) {
                     // Safe guard if recognizer fails to initialize
                 }
             },
