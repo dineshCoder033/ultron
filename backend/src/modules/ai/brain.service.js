@@ -3,12 +3,13 @@ const { ULTRON_SYSTEM_PROMPT } = require('./ultronPrompt');
 const { callReasoningLLM, parseWithLocalRules } = require('./aiClient');
 const { validatePlan, validateToolCall } = require('./toolRegistry');
 
-function buildLocalFallbackPlan(transcript) {
+function buildLocalFallbackPlan(transcript, errorDetail = '') {
   const local = parseWithLocalRules(transcript);
   if (!local) {
+    const shortErr = errorDetail ? ` (${String(errorDetail).slice(0, 140)})` : '';
     return {
       mode: 'clarify',
-      summary: 'LLM unavailable and no local command pattern matched.',
+      summary: `LLM unavailable${shortErr}`,
       response:
         "I couldn't reach my reasoning engine right now, and that request doesn't match a direct offline command. Please check the backend AI provider configuration or try again.",
       confidence: 0.2,
@@ -76,7 +77,7 @@ async function reasonAndPlan({ transcript, locale = 'en-IN', conversationContext
     return { ...validatedPlan, provider };
   } catch (err) {
     logger.warn({ err: err.message }, 'Ultron Brain LLM planning failed; falling back to local rules');
-    return buildLocalFallbackPlan(transcript);
+    return buildLocalFallbackPlan(transcript, err.message);
   }
 }
 

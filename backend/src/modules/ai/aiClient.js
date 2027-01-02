@@ -186,7 +186,8 @@ function safeParseJson(rawText) {
 async function callGeminiJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
   if (!env.geminiApiKey) throw new Error('GEMINI_API_KEY not configured');
   const key = env.geminiApiKey.trim();
-  const model = encodeURIComponent(env.geminiModel || 'gemini-2.5-flash');
+  const preferredModel = (env.geminiModel || 'gemini-2.5-flash').trim();
+  const modelCandidates = [...new Set([preferredModel, 'gemini-2.0-flash', 'gemini-1.5-flash'])];
   const payload = {
     contents: [
       {
@@ -200,24 +201,27 @@ async function callGeminiJson({ systemPrompt, userPrompt, temperature = 0.2 }) {
     },
   };
 
-  const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`;
-  const studioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const endpoints = key.startsWith('AQ.') ? [vertexUrl, studioUrl] : [studioUrl, vertexUrl];
-
   let lastErr = null;
-  for (const endpoint of endpoints) {
-    try {
-      const response = await axios.post(endpoint, payload, {
-        params: { key },
-        timeout: 20000,
-      });
-      const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) throw new Error('Gemini returned an empty response');
-      return safeParseJson(rawText);
-    } catch (err) {
-      const detail = err.response?.data?.error?.message || err.message;
-      logger.warn({ endpoint, status: err.response?.status, detail }, 'Gemini endpoint failed');
-      lastErr = new Error(detail);
+  for (const rawModel of modelCandidates) {
+    const model = encodeURIComponent(rawModel);
+    const vertexUrl = `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`;
+    const studioUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const endpoints = key.startsWith('AQ.') ? [vertexUrl, studioUrl] : [studioUrl, vertexUrl];
+
+    for (const endpoint of endpoints) {
+      try {
+        const response = await axios.post(endpoint, payload, {
+          params: { key },
+          timeout: 20000,
+        });
+        const rawText = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error('Gemini returned an empty response');
+        return safeParseJson(rawText);
+      } catch (err) {
+        const detail = err.response?.data?.error?.message || err.message;
+        logger.warn({ model: rawModel, endpoint, status: err.response?.status, detail }, 'Gemini endpoint failed');
+        lastErr = new Error(`${rawModel}: ${detail}`);
+      }
     }
   }
   throw lastErr || new Error('Gemini request failed');
