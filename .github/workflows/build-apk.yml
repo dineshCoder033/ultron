@@ -151,10 +151,15 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK to GitHub Release (direct download)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: DK AI Assistant (Latest APK)
-          body: Direct Android APK download. Extract/zip illa — `app-release.apk` click panna odane download aagum.
-          files: mobile/android/app/build/outputs/apk/release/app-release.apk
-          make_latest: "true"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest mobile/android/app/build/outputs/apk/release/app-release.apk --clobber
+            gh release edit latest --title "Ultron AI (Latest APK)" --notes "Direct Android APK download — click app-release.apk to download."
+          else
+            gh release create latest mobile/android/app/build/outputs/apk/release/app-release.apk \
+              --title "Ultron AI (Latest APK)" \
+              --notes "Direct Android APK download — click app-release.apk to download." \
+              --latest
+          fi
